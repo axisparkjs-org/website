@@ -4,7 +4,7 @@ sidebar_position: 7
 
 # CLI
 
-The AxiSpark CLI scaffolds new AxiSpark.js projects from a set of ready-to-run templates. It creates the project folder, aligns the `@axisparkjs/*` dependencies with the CLI version, and optionally installs the dependencies for you.
+The AxiSpark CLI scaffolds new AxiSpark.js projects from a set of ready-to-run templates, and builds them. It creates the project folder, aligns the `@axisparkjs/*` dependencies with the CLI version, and optionally installs the dependencies for you.
 
 ## Installation
 
@@ -55,6 +55,40 @@ The following command creates an HTTP project in the `my-app` directory and inst
 axispark create my-app --template http --install
 ```
 
+## build
+
+Compiles the project and generates its **module manifest**, the list of the modules that the application can load. The built application reads that list instead of searching the files in the disk, so it [starts faster](./first-steps.mdx#module-manifest).
+
+```bash
+axispark build [options]
+```
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <tsconfig>` | tsconfig used to compile. Defaults to `tsconfig.build.json` and, if it does not exist, `tsconfig.json`. |
+| `--out-dir <dir>` | Output folder where the manifest is written, which must be the `basePath` of the built application. Defaults to the `outDir` of the tsconfig. |
+| `--no-manifest` | Compile only, without generating the manifest. The manifest of a previous build is removed. |
+
+The command runs the TypeScript compiler (`tsc`) installed in the project, and fails with its output if the project does not compile. Then it writes `axispark.manifest.json` in the output folder.
+
+`--out-dir` does not change where `tsc` writes the files. Use it when the `basePath` of the built application is not the `outDir` of the tsconfig, for example when the application file is compiled to `dist/src/app.js`:
+
+```bash
+axispark build --out-dir dist/src
+```
+
+The projects created with the CLI already use this command in `npm run build`. In an existing project, install the CLI as a development dependency and change the `build` script:
+
+```bash
+npm install -D @axisparkjs/cli
+```
+
+```json title="package.json"
+"scripts": {
+    "build": "axispark build"
+}
+```
+
 ## Templates
 
 Templates are downloaded from the `templates/` folder of the AxiSpark.js repository, so the command needs network access.
@@ -86,7 +120,7 @@ The `package.json` includes the following scripts:
 | Script | Description |
 | --- | --- |
 | `npm run dev` | Runs `src/index.bootstrap.ts` with `ts-node` and restarts it on changes with `nodemon`. |
-| `npm run build` | Compiles the project with `tsc` into the `dist` directory. |
+| `npm run build` | Compiles the project into the `dist` directory and generates its module manifest with [`axispark build`](#build). |
 | `npm start` | Runs the compiled application from `dist/index.bootstrap.js`. |
 
 ## Next Steps

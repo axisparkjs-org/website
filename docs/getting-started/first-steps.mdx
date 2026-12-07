@@ -136,6 +136,40 @@ Exclude the files that must not be imported, such as scripts, build or tool fold
 
 > The scanner logs the number of loaded files at `debug` level and each file at `trace` level. Set the `minLevel` of a transport to `LogLevel.Trace` to see which files are imported.
 
+### Module manifest
+
+The files of a built application do not change, so searching them in the disk every time it starts is repeated work, which is noticeable in containers and serverless functions. The [`axispark build`](./cli.mdx#build) command, which `npm run build` runs in the projects created with the CLI, lists them once in a manifest:
+
+```json title="dist/axispark.manifest.json"
+{
+    "version": 1,
+    "generatedAt": "2026-12-07T15:30:00.000Z",
+    "generator": "@axisparkjs/cli@1.7.0",
+    "files": ["app.js", "controllers/todo.controller.js", "index.bootstrap.js", "services/todo.service.js"]
+}
+```
+
+When `basePath` has a manifest, the scanner imports its files without walking the file system. You do not need to change your code: in development there is no manifest in `src`, so the files are searched as always.
+
+The manifest lists every `.js`, `.mjs` and `.cjs` file of the output folder, and the default exclusions and the `include` and `exclude` options are applied when the application starts. You can change these options without generating the manifest again, but keep in mind that:
+
+- The files added to the output folder after the build, for example by another script or by running `tsc` directly, are not loaded until you run `axispark build` again.
+- If a file of the manifest that the application has to load no longer exists, the application does not start and the error asks you to run `axispark build` again.
+- The patterns can only select files inside `basePath`.
+
+To check whether a problem comes from an outdated manifest, force the scanner with the `AXISPARK_SCANNER` environment variable:
+
+```bash
+AXISPARK_SCANNER=file-system npm start
+```
+
+| Value | Description |
+| --- | --- |
+| `auto` | Default. Uses the manifest if it exists in `basePath`, and the file system otherwise. |
+| `file-system` | Always searches the files in the file system. |
+| `manifest` | Always uses the manifest. The application does not start if it is missing. |
+| `null` | Does not load any file, for example when the application is bundled into a single file. |
+
 ## Development
 
 ### Running the Application
