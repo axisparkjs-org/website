@@ -81,6 +81,10 @@ AxiSparkFactory.create({ healthChecks: { cacheTtl: 5000 } });
 
 The cached result keeps its `timestamp`, so it shows when the check ran. Failed results are cached too, so a dependency that is down is not checked on every request either. The plugin statuses are never cached.
 
+### Last results
+
+`HealthEngine.getLastResults()` returns the last `HealthData` of each check that has run, **without running the checks**, or an empty array until the health is checked for the first time. The [`TelemetryPlugin`](../telemetry/signals.mdx#health-checks) reads it to report the `axispark.health.status` gauge, so collecting the metrics never runs the checks.
+
 ## Built-in Checks
 
 The connection plugins register one health check per configured connection:

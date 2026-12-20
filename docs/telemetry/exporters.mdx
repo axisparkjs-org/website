@@ -1,0 +1,165 @@
+---
+sidebar_position: 3
+---
+
+# Exporters
+
+The `TelemetryPlugin` does not configure the OpenTelemetry SDK. The application starts it with `@opentelemetry/sdk-node` and the exporters of its backend, **before the application is created** (see [Introduction](./introduction.mdx#register-the-plugin)).
+
+## Prometheus
+
+Prometheus scrapes the metrics from an HTTP endpoint. `@opentelemetry/exporter-prometheus` serves them on its own port:
+
+```bash
+npm install @opentelemetry/sdk-node @opentelemetry/exporter-prometheus
+```
+
+```ts title="instrumentation.bootstrap.ts"
+import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
+import { NodeSDK } from '@opentelemetry/sdk-node';
+
+export const sdk = new NodeSDK({
+    serviceName: 'orders-api',
+    // Serves the metrics in http://localhost:9464/metrics
+    metricReaders: [new PrometheusExporter({ port: 9464 })]
+});
+
+sdk.start();
+```
+
+```yaml title="prometheus.yml"
+scrape_configs:
+    - job_name: orders-api
+      static_configs:
+          - targets: ['localhost:9464']
+```
+
+Prometheus writes the names with `_` and adds the unit, so `http.server.request.duration` is queried as `http_server_request_duration_seconds`:
+
+```promql
+# The 95th percentile of the duration of each route.
+histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket[5m])))
+
+# The rate limit rejections of each handler.
+sum by (axispark_handler) (rate(axispark_rate_limit_rejections_total[5m]))
+
+# The ratio of cache hits.
+sum(rate(axispark_cache_requests_total{outcome="hit"}[5m])) / sum(rate(axispark_cache_requests_total[5m]))
+```
+
+This exporter only exports metrics. Add a trace exporter, such as the OTLP one, to export the traces.
+
+## OTLP
+
+OTLP is the protocol of OpenTelemetry. It sends the traces and the metrics to an [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/), which exports them to any backend (Prometheus, Jaeger, Grafana Tempo and Mimir, Datadog…), or directly to a backend that accepts it:
+
+```bash
+npm install @opentelemetry/sdk-node @opentelemetry/sdk-metrics @opentelemetry/resources @opentelemetry/exporter-trace-otlp-http @opentelemetry/exporter-metrics-otlp-http
+```
+
+```ts title="instrumentation.bootstrap.ts"
+import { randomUUID } from 'node:crypto';
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
+import { NodeSDK } from '@opentelemetry/sdk-node';
+
+export const sdk = new NodeSDK({
+    resource: resourceFromAttributes({ 'service.name': 'orders-api', 'service.instance.id': process.env.HOSTNAME ?? randomUUID() }),
+    traceExporter: new OTLPTraceExporter({ url: 'http://localhost:4318/v1/traces' }),
+    metricReaders: [
+        new PeriodicExportingMetricReader({
+            exporter: new OTLPMetricExporter({ url: 'http://localhost:4318/v1/metrics' }),
+            exportIntervalMillis: 10_000
+        })
+    ]
+});
+
+sdk.start();
+```
+
+The URLs can also be set with the standard environment variables, such as `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318`.
+
+A Collector that exports the metrics to Prometheus and the traces to Jaeger:
+
+```yaml title="otel-collector.yml"
+receivers:
+    otlp:
+        protocols:
+            http:
+                endpoint: 0.0.0.0:4318
+
+processors:
+    batch: {}
+
+exporters:
+    prometheus:
+        endpoint: 0.0.0.0:8889
+        resource_to_telemetry_conversion:
+            enabled: true
+    otlp/jaeger:
+        endpoint: jaeger:4317
+        tls:
+            insecure: true
+
+service:
+    pipelines:
+        traces:
+            receivers: [otlp]
+            processors: [batch]
+            exporters: [otlp/jaeger]
+        metrics:
+            receivers: [otlp]
+            processors: [batch]
+            exporters: [prometheus]
+```
+
+The [`watching-everything`](https://github.com/axisparkjs-org/axispark/tree/main/samples/watching-everything) sample runs this Collector, Prometheus and Jaeger with `docker compose`, and an application with HTTP requests, a response cache, rate limits, an exclusive job and a health check.
+
+## Shutting down
+
+The exporters send the data in batches. Call `sdk.shutdown()` after the application is destroyed, so the last spans and metrics are sent before the process exits:
+
+```ts title="index.bootstrap.ts"
+import { sdk } from './instrumentation.bootstrap';
+import { app } from './app';
+
+const bootstrap = async () => {
+    try {
+        await app.init();
+        await app.run();
+    } finally {
+        await app.destroy();
+        await sdk.shutdown();
+    }
+};
+
+bootstrap().catch(() => process.exit(1));
+```
+
+## Testing
+
+The in-memory exporters of the SDK keep the spans and the metrics, so the tests can check them:
+
+```ts title="orders.spec.ts"
+import { metrics, trace } from '@opentelemetry/api';
+import { AggregationTemporality, InMemoryMetricExporter, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
+import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
+
+const spans = new InMemorySpanExporter();
+const reader = new PeriodicExportingMetricReader({
+    exporter: new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE),
+    exportIntervalMillis: 3_600_000
+});
+
+// Before the application is initialized:
+trace.setGlobalTracerProvider(new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter: spans })] }));
+metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));
+
+// After the requests:
+expect(spans.getFinishedSpans().map((span) => span.name)).toContain('GET /api/orders/:id');
+const { resourceMetrics } = await reader.collect();
+```
+
+Register a context manager, such as the `AsyncLocalStorageContextManager` of `@opentelemetry/context-async-hooks`, so the spans of the handlers are children of the span of the request, and a propagator, such as the `W3CTraceContextPropagator` of `@opentelemetry/core`, to test the `traceparent` header.
