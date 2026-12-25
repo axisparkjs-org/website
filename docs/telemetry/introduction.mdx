@@ -1,0 +1,165 @@
+---
+sidebar_position: 1
+---
+
+import ApiLink from '@site/src/components/ApiLink';
+
+# Introduction
+
+The `@axisparkjs/telemetry` package instruments the framework with [OpenTelemetry](https://opentelemetry.io/), the vendor-neutral standard for metrics and traces. Its `TelemetryPlugin` records:
+
+- A span and the duration of every handler: HTTP requests, WebSocket events and MCP tools, resources and prompts.
+- The occurrences of the scheduled jobs, each one in a new trace.
+- The requests rejected by the rate limits, and the hits and misses of the response cache.
+- The duration of the operations of the stores.
+- The last result of the health checks.
+- The `trace_id` and `span_id` of the active span in the metadata of the log entries.
+
+See [Signals](./signals.mdx) for the names and the attributes of every span and metric.
+
+The plugin only uses the OpenTelemetry API: it **does not configure the SDK nor the exporters**. The application configures them with the official packages, as OpenTelemetry recommends for libraries, so the same instrumentation exports to Prometheus, an OpenTelemetry Collector, Grafana, Jaeger, Datadog or any other backend. See [Exporters](./exporters.mdx).
+
+## Installation
+
+```bash
+npm install @axisparkjs/telemetry @opentelemetry/api @opentelemetry/sdk-node
+```
+
+`@opentelemetry/api` is a peer dependency: the application installs it once, so the plugin and the SDK share the same instance.
+
+## Register the plugin
+
+```ts title="app.ts"
+import { AxiSparkFactory } from '@axisparkjs/core';
+import { TelemetryPlugin, TelemetryPluginOptionsFactory } from '@axisparkjs/telemetry';
+
+const app = AxiSparkFactory.create({ name: 'orders-api', basePath: __dirname });
+
+app.use(TelemetryPlugin, TelemetryPluginOptionsFactory.create({ serviceName: 'orders-api' }));
+```
+
+The plugin registers the instrumentation hooks of the framework when it is registered and removes them when it stops. Register it **before** the other plugins, so the work they do when they start is already instrumented.
+
+**Start the SDK before the application is created.** The plugin gets its tracer and its meter from the global providers when it is registered, and a meter got before the SDK is registered records nothing. The usual way is a separate file that is loaded first:
+
+```ts title="instrumentation.bootstrap.ts"
+import { NodeSDK } from '@opentelemetry/sdk-node';
+import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
+
+export const sdk = new NodeSDK({ serviceName: 'orders-api', metricReaders: [new PrometheusExporter({ port: 9464 })] });
+sdk.start();
+```
+
+```ts title="index.bootstrap.ts"
+// The SDK is started before the application is imported.
+import { sdk } from './instrumentation.bootstrap';
+import { app } from './app';
+
+const bootstrap = async () => {
+    try {
+        await app.init();
+        await app.run();
+    } finally {
+        await app.destroy();
+        await sdk.shutdown();
+    }
+};
+
+bootstrap().catch(() => process.exit(1));
+```
+
+Name the file `*.bootstrap.ts`, like the entry point, so the scanner of the application does not import it again. You can also load it with `node --import ./dist/instrumentation.bootstrap.js dist/index.bootstrap.js`.
+
+Without an SDK, the OpenTelemetry API is a no-op, and without the `TelemetryPlugin`, the framework runs nothing extra: the hooks are only an `undefined` check.
+
+## Options
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `serviceName` | `string` | The name of the application | The name of the instrumentation scope of the tracer and the meter. The `service.name` of the exported data is the one of the `Resource` of the SDK. |
+| `traces` | `boolean` | `true` | Whether the spans are created. |
+| `metrics` | `boolean` | `true` | Whether the metrics are recorded. |
+| `logCorrelation` | `boolean` | `traces` | Adds `trace_id` and `span_id` to the metadata of the log entries. |
+| `healthMetrics` | `boolean` | `metrics` | Reports the last result of each health check in the `axispark.health.status` gauge. |
+| `ignore` | `(context: ExecutionContext) => boolean` | | Handlers excluded from the instrumentation. |
+
+### Ignoring handlers
+
+The probes of an orchestrator call the health endpoints every few seconds, and fill the traces with requests that tell nothing. Exclude them with `ignore`, which receives the [execution context](../engine-system/execution-context.mdx) of the handler:
+
+```ts title="app.ts"
+import { HealthController } from '@axisparkjs/http';
+
+app.use(
+    TelemetryPlugin,
+    TelemetryPluginOptionsFactory.create({
+        ignore: (context) => context.target === HealthController
+    })
+);
+```
+
+The executions, the requests, the rate limit rejections and the cache requests of the ignored handlers are not recorded.
+
+## Logs
+
+With `logCorrelation`, every log entry written during a request or a job has the `trace_id` and the `span_id` of its span in its metadata, so every formatter and transport receives them without changes:
+
+```json
+{ "level": "info", "message": "Order 42 found", "metadata": { "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "00f067aa0ba902b7" } }
+```
+
+The values never override the metadata of the logger or of the call. See [Logging](../getting-started/logging.mdx#trace-correlation).
+
+## Stores
+
+The stores are created by the `StoreProvider` of the options of each plugin. To record the duration of their operations, wrap the provider with `StoreTelemetry.instrument()`:
+
+```ts title="app.ts"
+import { RedisStore } from '@axisparkjs/redis';
+import { SchedulePlugin, SchedulePluginOptionsFactory } from '@axisparkjs/schedule';
+import { StoreTelemetry } from '@axisparkjs/telemetry';
+
+app.use(SchedulePlugin, SchedulePluginOptionsFactory.create({ lockStore: StoreTelemetry.instrument(RedisStore('MAIN')) }));
+```
+
+It returns a provider with the same kinds, whose stores record each operation (such as `get`, `consume` or `acquire`) in `axispark.store.operation.duration`. The locks returned by the lock stores are instrumented too, so `release` and `extend` are recorded. The operations are only recorded while the `TelemetryPlugin` is registered with metrics. See [Stores](../getting-started/stores.mdx).
+
+## Which instance ran each job
+
+The occurrences of the [exclusive jobs](../schedule-plugin/exclusive-jobs.mdx) run on only one instance, and the others count them with `outcome="skipped"`. To see which instance ran each occurrence, add `service.instance.id` to the `Resource` of the SDK. The plugin does not set it:
+
+```ts title="instrumentation.bootstrap.ts"
+import { randomUUID } from 'node:crypto';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+import { NodeSDK } from '@opentelemetry/sdk-node';
+
+new NodeSDK({
+    resource: resourceFromAttributes({ 'service.name': 'orders-api', 'service.instance.id': process.env.HOSTNAME ?? randomUUID() })
+    // ...exporters
+}).start();
+```
+
+In Kubernetes, `HOSTNAME` is the name of the pod.
+
+## Sampling
+
+Every request creates a span, so a busy application creates a lot of them. The sampling is configured in the SDK. In production, use a ratio sampler that follows the decision of the caller:
+
+```ts title="instrumentation.bootstrap.ts"
+import { NodeSDK } from '@opentelemetry/sdk-node';
+import { ParentBasedSampler, TraceIdRatioBasedSampler } from '@opentelemetry/sdk-trace';
+
+new NodeSDK({
+    // Keeps 10% of the traces that start in this application, and the decision of the caller for the others.
+    sampler: new ParentBasedSampler({ root: new TraceIdRatioBasedSampler(0.1) })
+    // ...exporters
+}).start();
+```
+
+The metrics are not sampled: the histograms count every request.
+
+## Packages without handlers
+
+The Kafka, RabbitMQ and Redis plugins and the Data Plugin only manage connections and health checks: they do not run handlers, so the `TelemetryPlugin` only reports their health checks. To trace their queries and messages, add the official OpenTelemetry instrumentations of their drivers to the SDK, such as `@opentelemetry/instrumentation-pg`, `-mysql2`, `-mongodb`, `-ioredis`, `-kafkajs` or `-amqplib`. Their spans are children of the span of the request that runs them.
+
+For the generated API reference, see <ApiLink to="@axisparkjs/telemetry/">`@axisparkjs/telemetry`</ApiLink>.

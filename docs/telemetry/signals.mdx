@@ -1,0 +1,82 @@
+---
+sidebar_position: 2
+---
+
+# Signals
+
+The names and the attributes follow the [OpenTelemetry semantic conventions](https://opentelemetry.io/docs/specs/semconv/) where they exist (`http.*`, `error.type`). The others start with `axispark.`.
+
+| Signal | Name | Attributes |
+| --- | --- | --- |
+| Span | `<METHOD> <route>`, `<event>`, `<capability> <name>` | `axispark.transport`, `axispark.handler` (`Class.method`), `outcome`, `axispark.cache.hit`, `http.request.method`, `http.route`, `http.response.status_code`, `axispark.websocket.event`, `axispark.mcp.capability`, `axispark.mcp.name`, `error.type` |
+| Histogram | `http.server.request.duration` (s) | `http.request.method`, `http.route`, `http.response.status_code`, `error.type` |
+| Histogram | `axispark.execution.duration` (s) | `axispark.transport`, `axispark.handler`, `outcome`, `axispark.cache.hit` |
+| Counter | `axispark.rate_limit.rejections` | `axispark.transport`, `axispark.handler` |
+| Counter | `axispark.cache.requests` | `axispark.transport`, `axispark.handler`, `outcome` (`hit`, `miss`) |
+| Span and histogram | `axispark.job.duration` (s) | `axispark.job.name`, `axispark.job.type`, `axispark.job.exclusive_mode`, `outcome`, `axispark.job.skip_reason` |
+| Counter | `axispark.job.executions` | `axispark.job.name`, `outcome`, `axispark.job.skip_reason` |
+| Counter | `axispark.job.missed` | `axispark.job.name` |
+| Counter | `axispark.job.lock_lost` | `axispark.job.name` |
+| Histogram | `axispark.store.operation.duration` (s) | `axispark.store.kind`, `axispark.store.operation`, `error.type` |
+| Gauge | `axispark.health.status` | `axispark.health.check`, value `1` (up) / `0` (down) |
+
+The names are also exported as constants: `TelemetryMetrics` and `TelemetryAttributes`.
+
+## Handlers
+
+Every handler of every transport runs in a span, and the spans created by the handler, such as the queries of an instrumented database driver, are its children.
+
+| Transport | Span name | Kind |
+| --- | --- | --- |
+| HTTP | `<METHOD> <route>`, such as `GET /api/orders/:id` | `SERVER` |
+| WebSocket | The registered event, or its pattern for the regex events, such as `/^chat:/` | `CONSUMER` |
+| MCP | `<capability> <name>`, such as `tool search` or `resource products://{id}` | `SERVER` |
+| Others | `Class.method` | `INTERNAL` |
+
+**Cardinality:** the routes are reported with their template (`/api/orders/:id`, with the base path, the path of the controller and the version), never with the requested path. The WebSocket events use the registered event, never the received one, and the MCP resources use their URI template, never the requested URI. So the number of series does not grow with the requests.
+
+### Outcome
+
+The `outcome` attribute tells how the execution ended:
+
+| Outcome | When |
+| --- | --- |
+| `success` | The handler, or the cache, returned a result and no error was raised. |
+| `error` | The handler or a step failed, whether a filter handled the error or not. |
+| `timeout` | The execution exceeded its [timeout](../engine-system/timeouts.mdx). |
+| `aborted` | The client disconnected before the response, so the filters were skipped. |
+
+`axispark.cache.hit` is `true` when the result came from the [cache](../http-plugin/caching.mdx) and the handler was not invoked, so the cached responses can be separated from the real executions in the histograms.
+
+### Errors
+
+Following the semantic conventions, the expected HTTP errors (`4xx`) do not mark the span as an error: their `outcome` is `error`, but their status is unset. Only the `5xx` responses and the timeouts do, with the type of the error in `error.type` (or the status code when there is no error). The aborted requests are not errors, and have no `http.response.status_code`, because the status code of a response that nobody reads is not meaningful.
+
+In the other transports, the executions with `outcome` `error` or `timeout` mark the span as an error.
+
+### HTTP
+
+The HTTP span and `http.server.request.duration` cover the whole request, from the host and version matching to the end of the response:
+
+- The incoming `traceparent` / `tracestate` headers are extracted with the propagator of the SDK, so the request continues the trace of the caller.
+- The duration of the streamed and file responses includes the transfer.
+- When sending the response fails, such as a stream that fails before its first byte, the HTTP Plugin answers `500`: that response is recorded with its status code too.
+
+`axispark.execution.duration` only covers the execution of the handler, with its steps and its result.
+
+## Jobs
+
+Each occurrence of a scheduled job starts a **new trace**, with a root span named `job <name>`: it is not caused by the code that scheduled it. The logs of the job have its `trace_id`.
+
+| `outcome` | `axispark.job.skip_reason` | When |
+| --- | --- | --- |
+| `executed` | | The job ran and ended without errors. |
+| `failed` | | The job threw an error, or could not run, such as an exclusive job without a lock store. |
+| `skipped` | `locked` | Another instance holds the lock of the [exclusive job](../schedule-plugin/exclusive-jobs.mdx). |
+| `skipped` | `lock_error` | The lock store failed. |
+
+`axispark.job.exclusive_mode` (`once-per-occurrence` or `no-overlap`) is only set for the exclusive jobs. `axispark.job.missed` counts the times a job skipped the executions it missed, for example because the previous one took longer than the time to the next one, and `axispark.job.lock_lost` the times a `no-overlap` job lost its lock while it ran.
+
+## Health checks
+
+`axispark.health.status` reports the **last result** of each [health check](../getting-started/health-checks.mdx): `1` when it is healthy, and `0` when it is unhealthy or unknown. Collecting the metrics never runs the checks: the results are updated when the health is checked, such as by the health endpoints or the probes of an orchestrator. Until the health is checked for the first time, the gauge has no values.

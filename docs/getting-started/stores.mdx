@@ -61,6 +61,8 @@ The HTTP plugin keeps in the `cache` store the results of the handlers decorated
 
 Each provider declares the kinds it supports, so passing a provider that does not implement the kind required by an option is a TypeScript error. See [Redis stores](../connections/redis#stores) for the options of `RedisStore`.
 
+To measure the duration of the operations of the stores, wrap the provider with `StoreTelemetry.instrument()` of the [`TelemetryPlugin`](../telemetry/introduction.mdx#stores): `rateLimitOptions: { ..., store: StoreTelemetry.instrument(RedisStore('MAIN')) }`.
+
 ## Kinds of store
 
 ### `rate-limit`
