@@ -56,7 +56,9 @@ The site keeps the documentation of every minor version of AxiSpark.js. The vers
 `latest` is always the last published site. To deploy it (or update it) in a staging environment, on a machine with Docker:
 
 ```bash
-docker compose -f docker/docker-compose.staging.yml up -d
+docker pull ghcr.io/axisparkjs-org/website:latest
+docker rm -f axispark-website 2>/dev/null || true
+docker run -d --name axispark-website --restart unless-stopped -p 8080:80 ghcr.io/axisparkjs-org/website:latest
 ```
 
-The site is served at http://localhost:8080 (`WEBSITE_PORT` changes the port). The image is public, no `docker login` is needed.
+The site is served at http://localhost:8080 (change `8080` in `-p 8080:80` to use another port). The image is public, no `docker login` is needed.

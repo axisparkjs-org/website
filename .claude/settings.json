@@ -1,0 +1,22 @@
+{
+    "$schema": "https://json.schemastore.org/claude-code-settings.json",
+    "attribution": {
+        "commit": "",
+        "pr": ""
+    },
+    "permissions": {
+        "allow": [
+            "Bash(npm run build:*)",
+            "Bash(npm run api:generate)",
+            "Bash(npm run changelog:generate:*)",
+            "Bash(npm run benchmarks:generate:*)"
+        ],
+        "deny": [
+            "Edit(/api/**)",
+            "Edit(/src/pages/changelog.mdx)",
+            "Edit(/src/pages/benchmarks/**)",
+            "Edit(/static/benchmarks/**)",
+            "Bash(node scripts/snapshot-version.mjs:*)"
+        ]
+    }
+}
