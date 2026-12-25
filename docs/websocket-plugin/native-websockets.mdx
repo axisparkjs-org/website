@@ -1,0 +1,86 @@
+---
+sidebar_position: 7
+---
+
+import ApiLink from '@site/src/components/ApiLink';
+
+# Native WebSockets
+
+The <ApiLink to="@axisparkjs/websocket-ws/">`@axisparkjs/websocket-ws`</ApiLink> package is an adapter for the standard WebSocket protocol, based on [`ws`](https://github.com/websockets/ws). Use it when the clients cannot use the Socket.IO client: browsers with the `WebSocket` API, mobile apps or other services.
+
+The `@WebSocket()` classes, their events and their parameters are the same with both adapters. Only the plugin options change.
+
+## Install and register
+
+```sh
+npm install @axisparkjs/websocket @axisparkjs/websocket-ws
+```
+
+```ts title="app.ts"
+import { AxiSparkFactory } from '@axisparkjs/core';
+import { WebSocketPlugin } from '@axisparkjs/websocket';
+import { WsWebSocketPluginOptionsFactory } from '@axisparkjs/websocket-ws';
+
+export const app = AxiSparkFactory.create({ name: 'Example', basePath: __dirname });
+
+app.use(
+    WebSocketPlugin,
+    WsWebSocketPluginOptionsFactory.create({
+        path: '/ws',
+        port: 3000
+    })
+);
+```
+
+Set `useHttpPluginServer` to `true` to share the server of the HTTP Plugin, as explained in [Installation](./installation#3-use-the-http-plugin-server-optional).
+
+## Options
+
+`WsWebSocketPluginOptionsFactory.create()` accepts the [common options](./installation#configuration-options) of the plugin, except `connectTimeout` and `serveClient`, which only make sense for Socket.IO, and these ones:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `maxPayload` | `number` | `1048576` | Maximum size of a message in bytes. A connection that sends a bigger one is closed with the code `1009`. |
+| `heartbeatInterval` | `number` | `30000` | Milliseconds between the pings sent to each connection. The connections that do not answer are closed. `0` disables the heartbeat. |
+| `perMessageDeflate` | `boolean` | `false` | Whether to compress the messages when the client supports it. It increases the CPU and memory used by each connection. |
+
+## Message format
+
+The standard protocol has no event names, so the messages are JSON objects in both directions:
+
+```json
+{ "event": "chat:send", "data": { "text": "Hello" }, "id": 1 }
+```
+
+`data` and `id` are optional. When the client sends an `id`, a string or a number, the value returned by the handler, its error, or the value given to `@WsAck()` is sent back with the same `id`:
+
+```json
+{ "event": "ack", "id": 1, "data": { "accepted": true } }
+```
+
+Without an `id`, there is no acknowledgment and `@WsAck()` is `undefined`. The messages that are not valid JSON or have no `event` are logged and ignored, and the connection stays open.
+
+## Connect from a browser
+
+The namespace is part of the path: `@WebSocket('/chat')` receives the connections to `<path>/chat`, and `@WebSocket()` the connections to `<path>`. The connections to a namespace that does not exist are rejected with a `404` status.
+
+```js
+const socket = new WebSocket('ws://localhost:3000/ws/chat');
+
+socket.onopen = () => {
+    socket.send(JSON.stringify({ event: 'chat:send', data: { text: 'Hello' }, id: 1 }));
+};
+socket.onmessage = (message) => {
+    const { event, data, id } = JSON.parse(message.data);
+    console.log(event, id, data);
+};
+socket.onclose = ({ code, reason }) => console.log(code, reason);
+```
+
+The browsers do not reconnect automatically, unlike the Socket.IO client.
+
+## Rooms and closing
+
+- The rooms are kept in the memory of the process, so `broadcast` only reaches the connections of the same instance. As in the Socket.IO adapter, the connection that broadcasts the event does not receive it.
+- `connection.close(code, reason)` sends both values to the client. The code is `1000` by default; use a code between `3000` and `4999` for your own reasons.
+- When the application stops, every connection is closed with the code `1001`.

@@ -45,4 +45,4 @@ The connection interface exposes:
 | `broadcast(room, event, data?)` | Send an event to a room according to the adapter's broadcast semantics. |
 | `close(code?, reason?)` | Close the connection. |
 
-The Socket.IO adapter maps these methods to the corresponding Socket.IO socket operations. In particular, its `broadcast` sends to the room while excluding the current socket.
+The Socket.IO adapter maps these methods to the corresponding Socket.IO socket operations. In particular, its `broadcast` sends to the room while excluding the current socket. The [native adapter](./native-websockets) does the same, with rooms kept in memory, and it also sends the `code` and `reason` of `close`, which the Socket.IO adapter ignores.
