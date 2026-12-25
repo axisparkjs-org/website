@@ -4,7 +4,7 @@ sidebar_position: 4
 
 # Acknowledgments and errors
 
-With the Socket.IO adapter, clients may attach an acknowledgment callback when emitting an event. A handler can respond by returning a value; the WebSocket result resolver passes that value to the acknowledgment callback.
+With the Socket.IO adapter, clients may attach an acknowledgment callback when emitting an event. A handler can respond by returning a value; the WebSocket result resolver passes that value to the acknowledgment callback. With the [native adapter](./native-websockets#message-format), clients send an `id` with the message instead, and the rest of this page applies in the same way.
 
 ```ts
 @WebSocketEvent('message')

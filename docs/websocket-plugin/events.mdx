@@ -41,7 +41,7 @@ If multiple regex patterns match one event name, each matching handler runs. An 
 
 ## Handle a new connection
 
-The Socket.IO adapter supports a special `connection` event. A handler declared with that name runs once when a client connects to the namespace. It receives a connection context, so use `@WsConnection()` to access the client:
+The Socket.IO and native adapters support a special `connection` event. A handler declared with that name runs once when a client connects to the namespace. It receives a connection context, so use `@WsConnection()` to access the client:
 
 ```ts
 @WebSocket('/chat')
@@ -58,7 +58,7 @@ export class ChatWebSocket {
 }
 ```
 
-The `connection` event is reserved by the Socket.IO adapter for this lifecycle hook. It is not registered as an ordinary client message handler.
+The `connection` event is reserved by the adapters for this lifecycle hook. It is not registered as an ordinary client message handler.
 
 ## Event parameters
 

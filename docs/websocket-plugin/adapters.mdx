@@ -18,9 +18,11 @@ app.use(WebSocketPlugin, WebSocketPluginOptionsFactory.create({
 }));
 ```
 
+The `@axisparkjs/websocket-ws` package provides `WsWebSocketAdapter`, for the clients of the standard WebSocket protocol. See [Native WebSockets](./native-websockets).
+
 To provide a different transport, implement the `WebSocketAdapter` interface and pass its class as the `adapter` option. The adapter receives the generated `WebSocketEventDefinition[]` through `registerEvents`. Each definition includes its namespace, event name, and handler. It can call the handler with a context containing the current `connection` and, for message events, the `message`.
 
-The `connection` implements `WebSocketConnection`, including `remoteAddress`, the address of the client, which the [rate limits](./rate-limiting) use to identify it. Return `undefined` when the transport does not know it, and resolve it with the `trustProxy` option of the plugin behind proxies.
+The `connection` implements `WebSocketConnection`, including `remoteAddress`, the address of the client, which the [rate limits](./rate-limiting) use to identify it. Return `undefined` when the transport does not know it, and resolve it with the `trustProxy` option of the plugin behind proxies: `compileTrustProxy()` and `resolveClientAddress()` of `@axisparkjs/websocket` do it with the same rules as the built-in adapters.
 
 ```ts
 import { WebSocketPlugin } from '@axisparkjs/websocket';
