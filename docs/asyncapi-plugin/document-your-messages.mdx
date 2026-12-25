@@ -1,0 +1,104 @@
+---
+sidebar_position: 2
+---
+
+# Document your messages
+
+The document is built from the [events](../websocket-plugin/events.mdx) of the `@WebSocket()` classes:
+
+| WebSocket | AsyncAPI |
+| --- | --- |
+| The namespace of `@WebSocket()` | A channel, whose `address` is the namespace. |
+| A `@WebSocketEvent()` handler | A `receive` operation with its message. The `connection` event is skipped, because the clients do not send it. |
+| The type of the `@WsData()` parameter | The payload of the message, when it is a class or a primitive. |
+| The value that the handler returns | The `reply` of the operation, with `@AsyncApiMessage({ reply })`. |
+| `@AsyncApiSend()` | A `send` operation: a message that the application emits or broadcasts. |
+
+## Describe the payloads
+
+The payloads are schema classes of `@axisparkjs/openapi`, the same that describe the HTTP bodies:
+
+```ts title="messages.ts"
+import { OpenApiProperty, OpenApiSchema } from '@axisparkjs/openapi';
+
+@OpenApiSchema({ description: 'A message to send to the room' })
+export class SendMessage {
+    @OpenApiProperty({ type: 'string', required: true, maxLength: 500 })
+    text: string;
+}
+
+@OpenApiSchema({ description: 'A message of the room' })
+export class ChatMessage {
+    @OpenApiProperty({ type: 'string', required: true })
+    from: string;
+
+    @OpenApiProperty({ type: 'string', required: true })
+    text: string;
+}
+```
+
+## Describe the events
+
+```ts title="chat.ts"
+import { AsyncApiChannel, AsyncApiMessage, AsyncApiSend } from '@axisparkjs/asyncapi';
+import { WebSocket, WebSocketConnection, WebSocketEvent, WsConnection, WsData } from '@axisparkjs/websocket';
+
+@WebSocket('/chat')
+@AsyncApiChannel({ title: 'Chat', description: 'The chat room' })
+@AsyncApiSend('chat:welcome', { payload: Welcome, summary: 'Greets a new connection' })
+export class ChatWebSocket {
+    @WebSocketEvent('connection')
+    async onConnection(@WsConnection() connection: WebSocketConnection) {
+        connection.emit('chat:welcome', { id: connection.id });
+    }
+
+    @WebSocketEvent('chat:send')
+    @AsyncApiMessage({ reply: ChatMessage, summary: 'Sends a message to the room' })
+    @AsyncApiSend('chat:message', { payload: ChatMessage, summary: 'A message of another connection' })
+    async onSend(@WsConnection() connection: WebSocketConnection, @WsData() data: SendMessage): Promise<ChatMessage> {
+        const message = { from: connection.id, text: data.text };
+        connection.broadcast('lobby', 'chat:message', message);
+        return message;
+    }
+}
+```
+
+The `chat:send` message takes its payload from the `@WsData()` parameter, `SendMessage`, and its reply is `ChatMessage`. Declare the reply explicitly: TypeScript reflects `Promise` as the return type of an `async` method.
+
+```yaml title="asyncapi.yaml"
+channels:
+  chat:
+    address: /chat
+    title: Chat
+    messages:
+      chat_send: { $ref: '#/components/messages/chat.chat_send' }
+      chat_send.reply: { $ref: '#/components/messages/chat.chat_send.reply' }
+      chat_message: { $ref: '#/components/messages/chat.chat_message' }
+      chat_welcome: { $ref: '#/components/messages/chat.chat_welcome' }
+operations:
+  receive.chat.chat_send:
+    action: receive
+    channel: { $ref: '#/channels/chat' }
+    summary: Sends a message to the room
+    messages: [{ $ref: '#/channels/chat/messages/chat_send' }]
+    reply:
+      channel: { $ref: '#/channels/chat' }
+      messages: [{ $ref: '#/channels/chat/messages/chat_send.reply' }]
+  send.chat.chat_message:
+    action: send
+    channel: { $ref: '#/channels/chat' }
+    summary: A message of another connection
+    messages: [{ $ref: '#/channels/chat/messages/chat_message' }]
+```
+
+The ids of the channels, messages and operations replace the characters that AsyncAPI does not allow with `_`; the `name` of each message keeps the event name, such as `chat:send`. An event declared with a regular expression is documented with the expression as its name.
+
+## Decorators
+
+| Decorator | Target | Options |
+| --- | --- | --- |
+| `@AsyncApiChannel(options)` | `@WebSocket()` class | `title`, `summary`, `description`. |
+| `@AsyncApiMessage(options?)` | `@WebSocketEvent()` handler | `payload` (instead of the `@WsData()` type), `reply`, `title`, `summary`, `description`, `deprecated`. |
+| `@AsyncApiSend(event, options?)` | `@WebSocket()` class or handler | `payload`, `title`, `summary`, `description`, `deprecated`. It can be repeated; the declarations of the same event are merged. |
+
+A `payload` or a `reply` is a schema class, a primitive type (`'string'`, `'number'`, `'integer'`, `'boolean'`, `'object'`), or an array of one of them written as a one-item array, such as `[ChatMessage]`.
