@@ -1,0 +1,100 @@
+---
+sidebar_position: 3
+---
+
+# Types and schemas
+
+The plugin infers what it can from the TypeScript types, and the options of `@OpenApiProperty` and `@OpenApiResponse` describe the rest.
+
+## Responses from the return type
+
+A route without a success response declared with `@OpenApiResponse` gets one with the schema of its return type. The status code is the one of `@HttpCode()`, or the default one of the method.
+
+```ts title="todo-controller.ts"
+@Controller('todos')
+export class TodoController {
+    // Documents 200 with the Todo schema.
+    @Get(':id')
+    find(@Path('id') id: string): Todo {...}
+
+    // A Promise cannot be inferred: set only the schema, without status code.
+    @Post()
+    @OpenApiResponse({ type: Todo })
+    async create(@Body() todo: Todo): Promise<Todo> {...}
+}
+```
+
+> TypeScript emits the return type only when the method declares it, and for an `async` method it emits `Promise`, which does not tell the type of the value. Use `@OpenApiResponse({ type })` in these cases.
+
+## Enums
+
+`enum` accepts a list of values or a TypeScript enum. Without `type`, the type is inferred from the values. `enumName` writes the enum once in `components.schemas` and references it from every property.
+
+```ts
+export enum Priority {
+    Low = 'low',
+    High = 'high'
+}
+
+@OpenApiSchema()
+export class Todo {
+    @OpenApiProperty({ enum: Priority, enumName: 'Priority' })
+    priority: Priority;
+
+    @OpenApiProperty({ type: 'string', enum: ['open', 'closed'] })
+    state: string;
+}
+```
+
+## Types and formats
+
+| Option | Applies to | Description |
+| --- | --- | --- |
+| `type: 'integer'` | Numbers | An integer number. |
+| `format` | Strings and numbers | For example `date`, `date-time`, `uuid`, `email`, `uri`, `binary`, `int32`, `int64`, `float` or `double`. Properties and parameters typed as `Date` get `date-time`. |
+| `multipleOf` | Numbers | The value must be a multiple of this number. |
+| `type: 'object'` and `additionalProperties` | Maps | A record with string keys: `additionalProperties` is the schema of the values, or `true` for any value. |
+| `title`, `readOnly`, `writeOnly`, `deprecated` | Every type | The same keywords of JSON Schema. `readOnly` values are only returned, `writeOnly` values are only sent. |
+
+```ts
+@OpenApiSchema()
+export class Todo {
+    @OpenApiProperty({ type: 'string', format: 'uuid', readOnly: true })
+    id: string;
+
+    @OpenApiProperty({ type: 'object', additionalProperties: { type: 'string' } })
+    labels: Record<string, string>;
+}
+```
+
+## Composition
+
+`oneOf`, `anyOf` and `allOf` combine schemas, in properties and in responses. `discriminator` tells which schema a value uses from one of its properties.
+
+```ts
+@OpenApiSchema()
+export class Owner {
+    @OpenApiProperty({
+        type: Cat,
+        oneOf: [{ type: Cat }, { type: Dog }],
+        discriminator: { propertyName: 'kind', mapping: { cat: Cat, dog: Dog } }
+    })
+    pet: Cat | Dog;
+}
+```
+
+## Inheritance
+
+A schema class that extends another schema class is documented with `allOf`: a `$ref` to the schema of the parent class and the properties of the subclass. Set the `inheritance` option to `flatten` to document every property, the inherited ones too, in the subclass.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `inheritance` | `'allOf' \| 'flatten'` | `'allOf'` | How a schema class that extends another schema class is documented. |
+
+## Parameters and request bodies
+
+- A query parameter typed with a schema class is documented with its schema and `style: deepObject`, for queries such as `?filter[text]=docs`.
+- A query parameter typed as an array is documented with `style: form` and `explode: true`, for queries such as `?ids=1&ids=2`.
+- The request body of `@Body()` is `required`. Bodies of primitive types and arrays are documented too.
+
+To add a description or an example to a parameter or a body, use the `@OpenApiParam`, `@OpenApiQuery`, `@OpenApiHeader`, `@OpenApiCookie` and `@OpenApiBody` decorators.
