@@ -1,0 +1,64 @@
+---
+sidebar_position: 3
+---
+
+# Generate the document
+
+The plugin serves the document while the application runs. To generate clients, publish the document or check in CI that the API does not change by mistake, you can also write it to a file, with or without starting the server.
+
+## From the CLI
+
+The `axispark openapi` command of the [CLI](../getting-started/cli.mdx) writes the document without opening a port: it loads the module that creates the application, initializes it, writes the document and stops it.
+
+```bash
+npx axispark openapi --entry src/app.ts --output openapi.json
+```
+
+The module must export the application as `app`, or as the default export (use `--export <name>` for another name). A `.ts` module needs `ts-node` in the project, which the projects created with the CLI already have; you can also use the built JavaScript module, for example `--entry dist/app.js`.
+
+For example, to fail a CI job when the committed document is outdated:
+
+```bash
+npx axispark openapi --output openapi.json
+git diff --exit-code openapi.json
+```
+
+## When the plugin starts
+
+The `outputFile` option writes the document when the plugin is registered, for example only in development.
+
+```ts title="app.ts"
+OpenApiPluginOptionsFactory.create({
+    info: { title: 'Todo API', version: '1.0.0' },
+    outputFile: process.env.NODE_ENV === 'development' ? { json: 'openapi.json', yaml: 'openapi.yaml' } : undefined
+});
+```
+
+## Change the document
+
+`transformDocument` receives the generated document and returns the document to serve and write. Use it to add vendor extensions or paths, or to sort the document.
+
+```ts title="app.ts"
+OpenApiPluginOptionsFactory.create({
+    info: { title: 'Todo API', version: '1.0.0' },
+    transformDocument: (document) => ({ ...document, 'x-api-id': 'todo-api' })
+});
+```
+
+## From the code
+
+The generated document is bound to the `OPENAPI_DOCUMENT` injection token, an `OpenApiDocumentDefinition` with `toObject()`, `toJson()`, `toYaml()` and `writeToFile(path, format?)`.
+
+```ts
+import { OPENAPI_DOCUMENT, OpenApiDocumentDefinition } from '@axisparkjs/openapi';
+
+await app.init();
+const document = await app.get<OpenApiDocumentDefinition>(OPENAPI_DOCUMENT);
+await document.writeToFile('openapi.yaml');
+await app.destroy();
+```
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `outputFile` | `string \| { json?: string; yaml?: string }` | `undefined` | Files written when the plugin is registered. A string is YAML for `.yaml` and `.yml`, JSON otherwise. The paths are relative to the current working directory. |
+| `transformDocument` | `(document) => document` | `undefined` | Changes the document before it is served or written. |

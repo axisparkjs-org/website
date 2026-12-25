@@ -89,6 +89,23 @@ npm install -D @axisparkjs/cli
 }
 ```
 
+## openapi
+
+`axispark openapi` writes the OpenAPI document of an application without starting its server. It loads the module that creates the application, initializes it (the plugins and their routes are registered, but no port is opened), writes the document of the [OpenApi Plugin](../openapi-plugin/installation.mdx) and stops the application.
+
+```bash
+npx axispark openapi --entry src/app.ts --output openapi.json
+```
+
+| Option | Description |
+| --- | --- |
+| `-e, --entry <file>` | Module that creates the application. A `.ts` module is compiled with the `ts-node` of the project. Defaults to `src/app.ts`. |
+| `-o, --output <file>` | File to write: YAML for `.yaml` and `.yml`, JSON otherwise. Defaults to `openapi.json`. |
+| `--export <name>` | Name of the export of the module with the application, or the default export. Defaults to `app`. |
+| `--format <format>` | `json` or `yaml`, instead of the format of the extension. |
+
+See [Generate the document](../openapi-plugin/generate-the-document.mdx) for more details.
+
 ## Templates
 
 Templates are downloaded from the `templates/` folder of the AxiSpark.js repository, so the command needs network access.
