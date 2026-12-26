@@ -100,3 +100,39 @@ export class TodoExtra {
 ```
 
 > Please, check the API reference for more information about the `@OpenApiProperty` decorator and its options.
+
+## What the document contains
+
+The plugin generates an [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) document. Some options of the decorators are translated to their OpenAPI 3.1 form:
+
+| Option | Generated schema |
+| --- | --- |
+| `nullable: true` | `type: ['string', 'null']`. For a class, `anyOf` with the `$ref` and `{ type: 'null' }`. An `enum` also gets `null`. |
+| `required: true` | The name of the property in the `required` list of the schema that contains it. |
+| `exclusiveMinimum` / `exclusiveMaximum` | A number, the exclusive limit. The OpenAPI 3.0 form, `true` with `minimum` / `maximum`, is converted. |
+| A property or parameter typed as `Date` | `type: 'string'` with `format: 'date-time'`, unless you set another `format`. |
+
+The rest of the document is generated from the routes:
+
+- A route without `@OpenApiResponse` documents its success response: the status code of `@HttpCode()`, or the default one of the method (`201` for `POST`, `204` for `DELETE`, `200` for the rest).
+- A response without `description` gets the name of its status code, for example `Not Found`, because OpenAPI requires a description.
+- The `operationId` is the name of the controller without `Controller` and the name of the method, for example `todo-gettodos`. When two routes get the same one, the next ones get a suffix: `todo-gettodos-2`.
+
+### Inheritance
+
+A class inherits the properties of its parent class, and it can declare a property again to change it. The decorators of a subclass never change the schema of the parent class.
+
+```ts
+@OpenApiSchema()
+export class Entity {
+    @OpenApiProperty({ type: 'string', format: 'uuid', required: true })
+    id: string;
+}
+
+@OpenApiSchema()
+export class Todo extends Entity {
+    // The Todo schema has `id` and `task`; the Entity schema only has `id`.
+    @OpenApiProperty({ type: 'string' })
+    task: string;
+}
+```
