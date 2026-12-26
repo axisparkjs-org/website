@@ -1,0 +1,51 @@
+---
+sidebar_position: 4
+---
+
+# Framework metadata
+
+The decorators of the HTTP Plugin and the execution engine already say how a route is called and what it can answer. The OpenAPI document includes this information, so you do not have to declare it again with `@OpenApiResponse`.
+
+```ts title="files-controller.ts"
+import { Timeout } from '@axisparkjs/engine';
+import { Controller, HttpCode, HttpStatusCode, Post, UploadedFile } from '@axisparkjs/http';
+
+@Controller('files')
+export class FilesController {
+    // Documents 202, 408 and a multipart/form-data body with a binary `file` field.
+    @Post()
+    @HttpCode(HttpStatusCode.Accepted)
+    @Timeout(5000)
+    upload(@UploadedFile('file') file: UploadedFile) {}
+}
+```
+
+| Metadata | Document |
+| --- | --- |
+| `@HttpCode()` | The success response, when the route declares no `2xx` or `default` response. Without `@HttpCode()`, the default status code of the method: `201` for `POST`, `204` for `DELETE` and `200` for the rest. |
+| Rate limit | A `429 Too Many Requests` response with the `Retry-After` header, when the `rateLimit` option of the HTTP Plugin is enabled and the route does not use `@NoRateLimit()`. |
+| `@Timeout()` | A `408 Request Timeout` response. The routes get it too when the `timeout` option of the HTTP Plugin is enabled, unless they use `@NoTimeout()`. |
+| `@CacheVary()` | The `Vary` header in the `2xx` responses of the routes with `@Cache()`. |
+| `@UploadedFile()` / `@UploadedFiles()` | A `multipart/form-data` request body. The files are `type: string, format: binary`, an array for `@UploadedFiles()`. The class of the `@Body()` parameter describes the other fields of the form. |
+| Versions | Every version of the route. See below. |
+
+> A generated response never replaces a response with the same status code declared with `@OpenApiResponse`.
+
+## Versions
+
+When the `version` option of the HTTP Plugin is enabled, the document includes every version of each route, according to the type of `versionOptions`:
+
+| Version type | Document |
+| --- | --- |
+| `VersionType.Uri` | One path per version, for example `/api/v1/todos` and `/api/v2/todos`. A route without a version gets the `{version}` path parameter. |
+| `VersionType.Header` | A header parameter with the name of the `header` option and the list of versions in its `enum`. |
+| `VersionType.MediaType` | The `Accept` header, with the `key` of the media type in its description. |
+| `VersionType.Custom` | Nothing: the plugin does not know where the version is. |
+
+The hosts of the controllers are not documented.
+
+## Disable it
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `frameworkResponses` | `boolean` | `true` | Documents the responses, request bodies and versions described in this page. Set it to `false` to document only what the OpenAPI decorators declare. |
