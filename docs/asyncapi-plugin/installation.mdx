@@ -1,0 +1,61 @@
+---
+sidebar_position: 1
+---
+
+# Installation
+
+The AsyncAPI plugin generates an [AsyncAPI](https://www.asyncapi.com/) 3.0 document from the [WebSocket handlers](../websocket-plugin/installation.mdx) of the application. AsyncAPI is to messages what OpenAPI is to HTTP: tools such as AsyncAPI Studio render the document, and generators create clients from it.
+
+```bash
+npm install @axisparkjs/asyncapi @axisparkjs/openapi
+```
+
+The schemas of the messages use the `@OpenApiSchema()` and `@OpenApiProperty()` decorators of `@axisparkjs/openapi`, so the same classes describe the HTTP bodies and the messages.
+
+## Register the plugin
+
+Register it with the WebSocket plugin. When the [HTTP plugin](../http-plugin/installation.mdx) is also registered, the document is served as JSON and YAML under its `basePath`.
+
+```ts title="app.ts"
+import { AsyncApiPlugin, AsyncApiPluginOptionsFactory } from '@axisparkjs/asyncapi';
+import { AxiSparkFactory } from '@axisparkjs/core';
+import { HttpPlugin } from '@axisparkjs/http';
+import { HttpPluginOptionsFactory } from '@axisparkjs/http-express';
+import { WebSocketPlugin } from '@axisparkjs/websocket';
+import { WsWebSocketPluginOptionsFactory } from '@axisparkjs/websocket-ws';
+
+export const app = AxiSparkFactory.create({ name: 'Chat', basePath: __dirname });
+
+app.use(HttpPlugin, HttpPluginOptionsFactory.create({ port: 3000, basePath: '/api' }));
+app.use(WebSocketPlugin, WsWebSocketPluginOptionsFactory.create({ path: '/ws', useHttpPluginServer: true }));
+app.use(
+    AsyncApiPlugin,
+    AsyncApiPluginOptionsFactory.create({
+        info: { title: 'Chat', version: '1.0.0', description: 'A chat over WebSockets' },
+        servers: { local: { host: 'localhost:3000', protocol: 'ws', pathname: '/ws' } }
+    })
+);
+```
+
+The document is available in `http://localhost:3000/api/asyncapi.json` and `http://localhost:3000/api/asyncapi.yaml`. Without the HTTP plugin, the plugin logs a warning and you can still write the document to a file with `outputFile`.
+
+## Options
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `info` | `{ title, version, description? }` | | The information of the application. Required. |
+| `servers` | `Record<string, { host, protocol, pathname?, description? }>` | `undefined` | The servers where the application accepts connections. Use `ws` or `wss` as the protocol, and the WebSocket `path` as `pathname`. |
+| `defaultContentType` | `string` | `'application/json'` | The content type of the messages. |
+| `docsUrl` | `string` | `''` | The path of the documents, after the `basePath` of the HTTP plugin. |
+| `jsonDocumentUrl` | `string` | `'asyncapi.json'` | The path of the JSON document. |
+| `yamlDocumentUrl` | `string` | `'asyncapi.yaml'` | The path of the YAML document. |
+| `globalPrefix` | `boolean` | `true` | Serves the documents under the `basePath` of the HTTP plugin. |
+| `exposeJson` | `boolean` | `true` | Serves the JSON document. |
+| `exposeYaml` | `boolean` | `true` | Serves the YAML document. |
+| `outputFile` | `string \| { json?: string; yaml?: string }` | `undefined` | Writes the document when the plugin is registered: YAML for `.yaml` and `.yml`, JSON otherwise. |
+
+The generated document is also bound to the `ASYNCAPI_DOCUMENT` injection token, an `AsyncApiDocumentDefinition` with `toObject()`, `toJson()`, `toYaml()` and `writeToFile(path, format?)`.
+
+## Supported transports
+
+The plugin documents the WebSocket plugin, with both adapters. The Kafka and RabbitMQ plugins only provide connections for now, so they have no consumers or producers to document.
