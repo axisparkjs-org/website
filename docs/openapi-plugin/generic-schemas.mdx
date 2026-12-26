@@ -1,0 +1,80 @@
+---
+sidebar_position: 3
+---
+
+# Generic schemas
+
+Decorators cannot describe TypeScript generics, so a wrapper such as a page of results or a response envelope would need one class for each wrapped type. With `OpenApiGeneric` and `OpenApiGenericOf`, one wrapper class documents all of them.
+
+## Declare the wrapper
+
+Use `OpenApiGeneric('T')` as the type of the properties that depend on the generic parameter, directly or as the items of an array.
+
+```ts title="page.ts"
+import { OpenApiGeneric, OpenApiProperty, OpenApiSchema } from '@axisparkjs/openapi';
+
+@OpenApiSchema({ description: 'A page of items' })
+export class Page<T> {
+    @OpenApiProperty({ type: 'array', items: [{ type: OpenApiGeneric('T') }] })
+    items: T[];
+
+    @OpenApiProperty({ type: 'number', description: 'The total of items' })
+    total: number;
+}
+```
+
+## Use a concrete schema
+
+`OpenApiGenericOf(wrapper, { T: Type })` returns the schema of the wrapper for the given types. Use it wherever a schema class is expected: in `@OpenApiResponse`, in `@OpenApiProperty` or in the items of an array.
+
+```ts title="todo-controller.ts"
+@Get('page')
+@OpenApiResponse({ statusCode: 200, type: OpenApiGenericOf(Page, { T: Todo }) })
+getTodosPage(): Page<Todo> {
+    const todos = this.todoService.getTodos();
+    return { items: todos.slice(0, 10), total: todos.length };
+}
+```
+
+The response references the `PageTodo` schema, whose `items` is an array of `Todo`:
+
+```yaml title="openapi.yaml"
+components:
+  schemas:
+    PageTodo:
+      type: object
+      description: A page of items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Todo'
+        total:
+          type: number
+          description: The total of items
+```
+
+An argument can be a schema class, a primitive type (`'string'`, `'number'`, `'integer'` or `'boolean'`), or another `OpenApiGenericOf`:
+
+```ts
+@OpenApiSchema()
+class Envelope<T, M> {
+    @OpenApiProperty({ type: OpenApiGeneric('T') })
+    data: T;
+
+    @OpenApiProperty({ type: OpenApiGeneric('M') })
+    meta: M;
+}
+
+OpenApiGenericOf(Envelope, { T: Todo, M: 'string' }); // EnvelopeTodoString
+OpenApiGenericOf(Page, { T: OpenApiGenericOf(Envelope, { T: Todo, M: 'boolean' }) }); // PageEnvelopeTodoBoolean
+```
+
+## Names
+
+The name of a concrete schema has two parts:
+
+1. The name of the wrapper: its `@OpenApiSchema` name, or the class name.
+2. The names of the arguments, in the order the wrapper uses its parameters. Arguments the wrapper does not use come last, sorted by parameter name.
+
+The same wrapper with the same arguments always returns the same schema, so every route that uses `OpenApiGenericOf(Page, { T: Todo })` shares `PageTodo`. A wrapper that uses a parameter missing from the arguments throws an `OpenApiGenericError`.
