@@ -1,0 +1,72 @@
+---
+sidebar_position: 7
+---
+
+# Documentation UI
+
+The plugin can serve a documentation page to browse and try the API, with [Swagger UI](https://swagger.io/tools/swagger-ui/), [Scalar](https://scalar.com/) or [Redoc](https://redocly.com/redoc). The page loads the tool from a CDN and points it to the OpenAPI document, so you do not install anything.
+
+```ts title="app.ts"
+import { OpenApiPlugin, OpenApiPluginOptionsFactory } from '@axisparkjs/openapi';
+
+app.use(
+    OpenApiPlugin,
+    OpenApiPluginOptionsFactory.create({
+        info: { title: 'Todo API', version: '1.0.0' },
+        ui: 'scalar'
+    })
+);
+```
+
+With the HTTP Plugin `basePath` set to `/api`, the page is available at `http://localhost:3000/api/docs`, and the startup log prints its URL.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `ui` | `'swagger' \| 'scalar' \| 'redoc' \| false` | `false` | The tool of the page. `false` serves no page. |
+| `uiUrl` | `string` | `'docs'` | The path of the page, after the `basePath` (with `globalPrefix`) and `docsUrl`. |
+| `uiOptions` | `Record<string, unknown>` | `undefined` | Options passed to the tool, for example `{ docExpansion: 'none' }` for Swagger UI or `{ theme: 'moon' }` for Scalar. |
+| `uiAssetsUrl` | `string` | The CDN | The base URL of self-hosted assets. See below. |
+
+The page loads the JSON document, or the YAML document when `exposeJson` is `false`.
+
+## Self-hosted assets
+
+By default, the page loads the tool from [jsDelivr](https://www.jsdelivr.com/). To serve the files yourself, for example without access to the Internet, set `uiAssetsUrl` to a URL that serves these files:
+
+| Tool | Files | Package |
+| --- | --- | --- |
+| `swagger` | `swagger-ui.css`, `swagger-ui-bundle.js` | `swagger-ui-dist` |
+| `scalar` | `standalone.js` | `@scalar/api-reference` (`dist/browser`) |
+| `redoc` | `redoc.standalone.js` | `redoc` (`bundles`) |
+
+## Content Security Policy
+
+The page runs an inline script, and loads scripts and styles from the CDN or `uiAssetsUrl`. If your application sends a `Content-Security-Policy` header, it must allow them on the documentation page, for example `script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net`.
+
+## Protect or disable the documentation
+
+The `secured` option receives the request context of each request to the documentation routes: the JSON and YAML documents and the page. When it returns `false`, the plugin answers `401 Unauthorized`.
+
+```ts title="app.ts"
+OpenApiPluginOptionsFactory.create({
+    info: { title: 'Todo API', version: '1.0.0' },
+    ui: 'swagger',
+    secured: (context) => context.request.headers['x-docs-key'] === process.env.DOCS_KEY
+});
+```
+
+> The documentation routes do not run the execution engine, so `@Secured()` and the guards do not apply to them. Check the credentials in `secured`.
+
+Set `enabled` to `false` to disable the plugin, for example in production. The document is not generated and no route is served.
+
+```ts title="app.ts"
+OpenApiPluginOptionsFactory.create({
+    info: { title: 'Todo API', version: '1.0.0' },
+    enabled: process.env.NODE_ENV !== 'production'
+});
+```
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `secured` | `(context) => boolean \| Promise<boolean>` | `undefined` | Allows or rejects each request to the documentation routes. By default, every request is allowed. |
+| `enabled` | `boolean` | `true` | If `false`, the plugin generates no document and serves no route. |
