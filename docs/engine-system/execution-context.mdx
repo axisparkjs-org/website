@@ -25,6 +25,8 @@ As you can see, the `ExecutionContext` interface includes a property called `sco
 
 The `signal` property is an `AbortSignal` created by the engine for each execution. It is aborted when the execution times out or the client stops waiting, so middlewares, guards, interceptors and handlers can stop their work. A transport can give its own signal when it creates the context (for example, aborted when the HTTP connection is closed): the engine replaces it with the signal of the execution, which is also aborted when the signal of the transport is. Handlers receive it with `@Signal()`, see [Timeouts](./timeouts.mdx#stopping-the-work-of-a-handler).
 
+The listener on the signal of the transport is removed when the execution ends. A result that keeps working after the execution, such as a stream (an `AsyncIterable`) consumed by the transport, must stop by itself when the client goes away: it listens to the signal of the transport and calls `return()` on the iterator.
+
 Each transport adds what it knows about the handler: the `HttpContext` has the `route` chosen by the host and version matching (its `path` is the template of the route, such as `/api/orders/:id`), the `WebSocketContext` has the `definition` of the event that handles the message, and the `McpContext` the `definition` of the tool, resource or prompt.
 
 `ExecutionEngine.execute()` resolves with the result of the execution: its `outcome` (`success`, `error`, `timeout` or `aborted`), its error and whether it came from the cache. The [instrumentation hooks](../telemetry/instrumentation-hooks.mdx) receive it.
