@@ -4,11 +4,11 @@ sidebar_position: 2
 
 # Signals
 
-The names and the attributes follow the [OpenTelemetry semantic conventions](https://opentelemetry.io/docs/specs/semconv/) where they exist (`http.*`, `error.type`). The others start with `axispark.`.
+The names and the attributes follow the [OpenTelemetry semantic conventions](https://opentelemetry.io/docs/specs/semconv/) where they exist (`http.*`, `graphql.*`, `error.type`). The others start with `axispark.`.
 
 | Signal | Name | Attributes |
 | --- | --- | --- |
-| Span | `<METHOD> <route>`, `<event>`, `<capability> <name>` | `axispark.transport`, `axispark.handler` (`Class.method`), `outcome`, `axispark.cache.hit`, `http.request.method`, `http.route`, `http.response.status_code`, `axispark.websocket.event`, `axispark.mcp.capability`, `axispark.mcp.name`, `error.type` |
+| Span | `<METHOD> <route>`, `<event>`, `<capability> <name>`, `<operation type> <Type>.<field>` | `axispark.transport`, `axispark.handler` (`Class.method`), `outcome`, `axispark.cache.hit`, `http.request.method`, `http.route`, `http.response.status_code`, `axispark.websocket.event`, `axispark.mcp.capability`, `axispark.mcp.name`, `graphql.operation.type`, `graphql.operation.name`, `axispark.graphql.field`, `error.type` |
 | Histogram | `http.server.request.duration` (s) | `http.request.method`, `http.route`, `http.response.status_code`, `error.type` |
 | Histogram | `axispark.execution.duration` (s) | `axispark.transport`, `axispark.handler`, `outcome`, `axispark.cache.hit` |
 | Counter | `axispark.rate_limit.rejections` | `axispark.transport`, `axispark.handler` |
@@ -31,9 +31,10 @@ Every handler of every transport runs in a span, and the spans created by the ha
 | HTTP | `<METHOD> <route>`, such as `GET /api/orders/:id` | `SERVER` |
 | WebSocket | The registered event, or its pattern for the regex events, such as `/^chat:/` | `CONSUMER` |
 | MCP | `<capability> <name>`, such as `tool search` or `resource products://{id}` | `SERVER` |
+| GraphQL | `<operation type> <Type>.<field>`, such as `query Query.user` or `query User.posts`, with `graphql.operation.type`, `graphql.operation.name` and `axispark.graphql.field` | `SERVER` for the root fields, `INTERNAL` for the `@ResolveField()` methods |
 | Others | `Class.method` | `INTERNAL` |
 
-**Cardinality:** the routes are reported with their template (`/api/orders/:id`, with the base path, the path of the controller and the version), never with the requested path. The WebSocket events use the registered event, never the received one, and the MCP resources use their URI template, never the requested URI. So the number of series does not grow with the requests.
+**Cardinality:** the routes are reported with their template (`/api/orders/:id`, with the base path, the path of the controller and the version), never with the requested path. The WebSocket events use the registered event, never the received one, and the MCP resources use their URI template, never the requested URI. The GraphQL spans use the type and the field of the schema, never the document or its arguments. So the number of series does not grow with the requests.
 
 ### Outcome
 

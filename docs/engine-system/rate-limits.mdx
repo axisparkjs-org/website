@@ -19,6 +19,7 @@ The only part that depends on the transport is how the client is identified. Eac
 | HTTP | `rateLimit` | The IP address of the request. | `HttpRateLimitResolver` | `429 Too Many Requests` with a `Retry-After` header. See [HTTP rate limiting](../http-plugin/rate-limiting). |
 | WebSocket | `rateLimit` | The remote address of the connection, its id, or a function (`rateLimitOptions.by`). | `WsRateLimitResolver` | An acknowledgment with the status `429` and `retryAfterMs`. See [WebSocket rate limiting](../websocket-plugin/rate-limiting). |
 | MCP | — | Not supported yet. | — | — |
+| GraphQL | `rateLimit` | The remote address of the request, or a function (`rateLimitOptions.by`). Only the root fields are limited. | `GraphQLRateLimitResolver` | The field fails with `RATE_LIMITED` and `extensions.retryAfterMs`. See [GraphQL rate limits](../graphql-plugin/timeouts-rate-limits-and-cache.mdx#rate-limits). |
 
 ## How a request is counted
 
