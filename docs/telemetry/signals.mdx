@@ -4,11 +4,11 @@ sidebar_position: 2
 
 # Signals
 
-The names and the attributes follow the [OpenTelemetry semantic conventions](https://opentelemetry.io/docs/specs/semconv/) where they exist (`http.*`, `error.type`). The others start with `axispark.`.
+The names and the attributes follow the [OpenTelemetry semantic conventions](https://opentelemetry.io/docs/specs/semconv/) where they exist (`http.*`, `rpc.*`, `error.type`). The others start with `axispark.`.
 
 | Signal | Name | Attributes |
 | --- | --- | --- |
-| Span | `<METHOD> <route>`, `<event>`, `<capability> <name>` | `axispark.transport`, `axispark.handler` (`Class.method`), `outcome`, `axispark.cache.hit`, `http.request.method`, `http.route`, `http.response.status_code`, `axispark.websocket.event`, `axispark.mcp.capability`, `axispark.mcp.name`, `error.type` |
+| Span | `<METHOD> <route>`, `<event>`, `<capability> <name>`, `<package.Service>/<Method>` | `axispark.transport`, `axispark.handler` (`Class.method`), `outcome`, `axispark.cache.hit`, `http.request.method`, `http.route`, `http.response.status_code`, `axispark.websocket.event`, `axispark.mcp.capability`, `axispark.mcp.name`, `rpc.system`, `rpc.service`, `rpc.method`, `rpc.grpc.status_code`, `error.type` |
 | Histogram | `http.server.request.duration` (s) | `http.request.method`, `http.route`, `http.response.status_code`, `error.type` |
 | Histogram | `axispark.execution.duration` (s) | `axispark.transport`, `axispark.handler`, `outcome`, `axispark.cache.hit` |
 | Counter | `axispark.rate_limit.rejections` | `axispark.transport`, `axispark.handler` |
@@ -31,6 +31,7 @@ Every handler of every transport runs in a span, and the spans created by the ha
 | HTTP | `<METHOD> <route>`, such as `GET /api/orders/:id` | `SERVER` |
 | WebSocket | The registered event, or its pattern for the regex events, such as `/^chat:/` | `CONSUMER` |
 | MCP | `<capability> <name>`, such as `tool search` or `resource products://{id}` | `SERVER` |
+| gRPC | `<package.Service>/<Method>`, such as `users.v1.UserService/GetUser`, with `rpc.system` (`grpc`), `rpc.service`, `rpc.method` and the `rpc.grpc.status_code` of the call | `SERVER` |
 | Others | `Class.method` | `INTERNAL` |
 
 **Cardinality:** the routes are reported with their template (`/api/orders/:id`, with the base path, the path of the controller and the version), never with the requested path. The WebSocket events use the registered event, never the received one, and the MCP resources use their URI template, never the requested URI. So the number of series does not grow with the requests.
