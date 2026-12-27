@@ -1,0 +1,77 @@
+---
+sidebar_position: 4
+---
+
+# Subscriptions
+
+When the schema has a subscription type, the plugin serves the operations over WebSocket with the `graphql-transport-ws` protocol of [`graphql-ws`](https://github.com/enisdenjo/graphql-ws), on the same server and path as the HTTP endpoint. Queries and mutations work over WebSocket too.
+
+```graphql title="schema/schema.graphql"
+type Subscription {
+    userCreated: User!
+    countdown(from: Int!): Int!
+}
+```
+
+A `@Subscription()` returns an `AsyncIterable`, such as an async generator. Each value is the value of the field in one event:
+
+```ts title="user-resolver.ts"
+import { Signal } from '@axisparkjs/engine';
+import { Args, GraphQLResolver, Subscription } from '@axisparkjs/graphql';
+import { setTimeout } from 'node:timers/promises';
+import { UserService } from './user-service';
+
+@GraphQLResolver()
+export class UserSubscriptions {
+    constructor(private readonly users: UserService) {}
+
+    @Subscription()
+    async *userCreated(@Signal() signal: AbortSignal) {
+        for await (const user of this.users.created(signal)) yield user;
+    }
+
+    @Subscription()
+    async *countdown(@Args('from') from: number) {
+        for (let value = from; value >= 0; value--) {
+            yield value;
+            await setTimeout(1000);
+        }
+    }
+}
+```
+
+- The subscription ends when the iterable ends or throws.
+- When the client completes the subscription or closes the socket, `@Signal()` is aborted with a `ClientDisconnectedError` and the iterator is closed with `return()`, so the `finally` blocks of the generator run.
+- A handler that does not return an `AsyncIterable` fails the subscription with `INTERNAL_SERVER_ERROR`.
+- The steps of the engine run when the subscription starts, not on each event. A guard that rejects the subscription sends its error to the client.
+
+## Clients
+
+Connect with the `createClient` of `graphql-ws`. The `connectionParams` reach the handlers in `@GraphQLRequest()`, so they can carry the credentials, because browsers cannot send headers in the WebSocket handshake:
+
+```ts
+import { createClient } from 'graphql-ws';
+
+const client = createClient({
+    url: 'ws://localhost:3000/api/graphql',
+    connectionParams: { authorization: `Bearer ${token}` }
+});
+
+for await (const event of client.iterate({ query: 'subscription { countdown(from: 3) }' })) {
+    console.log(event.data?.countdown);
+}
+```
+
+## Options
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `subscriptions` | `false` | — | Disables the WebSocket endpoint. |
+| `subscriptions.path` | `string` | The path of the endpoint | The path of the WebSocket endpoint. The HTTP Plugin base path is prepended when `useHttpPluginServer` is enabled. |
+| `subscriptions.connectionInitWaitTimeout` | `number` | `3000` | The milliseconds a client has to send its `connection_init` message. |
+
+The WebSocket endpoint only takes the upgrades of its path, so the [WebSocket Plugin](../websocket-plugin/installation.mdx) keeps working on the same server with another path. Register the WebSocket Plugin before the GraphQL Plugin. When the application stops, the connections are closed with the code `1001`.
+
+## Multiple instances
+
+The events of a subscription come from the `AsyncIterable` of its handler. With several instances of the application, publish the events through a shared broker, such as Redis, Kafka or RabbitMQ, and turn the messages of the broker into the iterable, so every instance sends the events to its own clients.
