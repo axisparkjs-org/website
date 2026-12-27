@@ -61,7 +61,7 @@ export class ProductController {
 
 ## Execution flow
 
-`ExecutionPlanner` adds the `cache` definition to the plan of each handler, computed once like the timeout. Then `ExecutionEngine.execute()`:
+`ExecutionPlanner` adds the `cache` definition to the plan of each handler, computed once per handler and transport, like the timeout. Then `ExecutionEngine.execute()`:
 
 1. Runs the before steps: the middlewares, the **guards** and the before interceptors. Authentication, rate limits and validation run on every request, also on cache hits.
 2. When the plan has a cache definition and the resolver of the transport returns a key, reads the store. On a **hit**, returns the cached result without invoking the handler.

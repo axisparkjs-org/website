@@ -110,6 +110,8 @@ export interface StepTargetMetadata extends MetadataFromClass {
 }
 ```
 
+`ExecutionTransport` has the values `All`, `Http`, `WebSocket`, `Mcp`, `Grpc`, `GraphQL` and `Other`. A step with a transport other than `All` only runs for the executions of that transport. The engine generates the plan of a handler once per transport, so a method executed by two transports, such as a class that is an HTTP controller and a WebSocket gateway, runs the steps of each transport, never the steps of the other one.
+
 ## Use Decorator
 
 If you want to use an engine step for a specific method, or class, and you don't want to use it globally, you can use the `@Use()` decorator. This decorator allows you to register a specific engine step for a method or class, without affecting the global behavior of the step.
