@@ -1,12 +1,23 @@
 {
     "$schema": "https://typedoc.org/schema.json",
     "entryPointStrategy": "packages",
-    "entryPoints": ["../axispark/packages/*"],
+    "entryPoints": [
+        "../axispark/packages/*"
+    ],
     "packageOptions": {
-        "entryPoints": ["src/index.ts"],
-        "tsconfig": "tsconfig.build.json"
+        "entryPoints": [
+            "src/index.ts"
+        ],
+        "tsconfig": "tsconfig.build.json",
+        "compilerOptions": {
+            "module": "esnext",
+            "moduleResolution": "bundler"
+        }
     },
-    "plugin": ["typedoc-plugin-markdown", "typedoc-docusaurus-theme"],
+    "plugin": [
+        "typedoc-plugin-markdown",
+        "typedoc-docusaurus-theme"
+    ],
     "name": "AxiSpark.js API",
     "out": "../api",
     "includeVersion": false,
@@ -15,6 +26,8 @@
     "excludeInternal": true,
     "disableSources": true,
     "categorizeByGroup": true,
-    "sort": ["source-order"],
+    "sort": [
+        "source-order"
+    ],
     "readme": "none"
 }

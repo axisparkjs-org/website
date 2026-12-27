@@ -1,0 +1,146 @@
+---
+sidebar_position: 1
+---
+
+# Installation
+
+The GraphQL Plugin serves a [GraphQL](https://graphql.org) API whose fields are resolved by the classes decorated with `@GraphQLResolver()`. It uses [`graphql-js`](https://www.npmjs.com/package/graphql), [`graphql-http`](https://www.npmjs.com/package/graphql-http) for queries and mutations, and [`graphql-ws`](https://www.npmjs.com/package/graphql-ws) for subscriptions.
+
+The transport is **schema-first**: the schema (SDL) is the contract, and the decorators bind methods to its fields. The types are never generated from TypeScript. Every decorated field runs through the engine like HTTP routes, WebSocket events and MCP tools, so middlewares, guards, interceptors, filters, pipes, `@Signal()`, timeouts, rate limits, cache, security and telemetry work the same way.
+
+## 1. Install the packages
+
+`graphql` is a peer dependency: versions 16 and 17 are supported.
+
+```sh
+npm install @axisparkjs/graphql graphql
+```
+
+## 2. Write the schema
+
+```graphql title="schema/schema.graphql"
+type Query {
+    user(id: ID!): User
+    users: [User!]!
+}
+
+type User {
+    id: ID!
+    name: String!
+}
+```
+
+## 3. Register and configure the plugin
+
+Pass the options factory to `app.use`. It provides defaults: the `/graphql` path and port `4000`.
+
+```ts title="app.ts"
+import { AxiSparkFactory } from '@axisparkjs/core';
+import { GraphQLPlugin, GraphQLPluginOptionsFactory } from '@axisparkjs/graphql';
+
+export const app = AxiSparkFactory.create({
+    name: 'Users',
+    basePath: __dirname
+});
+
+app.use(GraphQLPlugin, GraphQLPluginOptionsFactory.create({ schema: 'schema/*.graphql' }));
+```
+
+`schema` is the SDL as a string, or the paths and globs of its files, relative to the `basePath` of the application. A string without whitespace is a path or a glob. The files are concatenated in the order of their sorted paths, so a schema can be split in several files. The `.graphql` files are not compiled by TypeScript: copy them next to the compiled files when you build the application.
+
+## 4. Resolve the fields
+
+```ts title="user-resolver.ts"
+import { Args, GraphQLNotFoundError, GraphQLResolver, Query } from '@axisparkjs/graphql';
+import { UserService } from './user-service';
+
+@GraphQLResolver()
+export class UserResolver {
+    constructor(private readonly users: UserService) {}
+
+    @Query()
+    user(@Args('id') id: string) {
+        const user = this.users.find(id);
+        if (!user) throw new GraphQLNotFoundError(`User ${id} not found`);
+        return user;
+    }
+
+    @Query()
+    users() {
+        return this.users.findAll();
+    }
+}
+```
+
+The plugin discovers the decorated classes during the scan and resolves them through the dependency injection container. See [Resolvers](./resolvers.mdx).
+
+## 5. Use the HTTP Plugin server (optional)
+
+By default, the plugin starts its own server on the configured `port`, and answers the other paths with `404`. To serve the endpoint on the server managed by the HTTP Plugin, register the HTTP Plugin and set `useHttpPluginServer` to `true`:
+
+```ts
+import { HttpPlugin } from '@axisparkjs/http';
+import { HttpPluginOptionsFactory } from '@axisparkjs/http-express';
+
+app.use(HttpPlugin, HttpPluginOptionsFactory.create({ port: 3000, basePath: '/api' }));
+app.use(GraphQLPlugin, GraphQLPluginOptionsFactory.create({ schema: 'schema/*.graphql', useHttpPluginServer: true }));
+```
+
+The endpoint is served on the HTTP Plugin port and under its base path, so the example above serves GraphQL at `http://localhost:3000/api/graphql`. The GraphQL `port` option is ignored, and the `trustProxy` option of the HTTP Plugin is used unless the GraphQL Plugin sets its own. The HTTP Plugin is an optional dependency, but it must be registered before the GraphQL Plugin when `useHttpPluginServer` is enabled.
+
+It works with the Express and Fastify adapters. The other routes of the HTTP Plugin, the [WebSocket Plugin](../websocket-plugin/installation.mdx) and the [MCP Plugin](../mcp-plugin/installation.mdx) keep working on the same server, each one on its own path.
+
+## Validation at startup
+
+The decorators are checked against the schema when the plugin is registered, so a mistake fails at startup, not at runtime. A `GraphQLDefinitionError` is thrown when:
+
+- The type of `@GraphQLResolver(type)` does not exist, or it is not an object type.
+- The field of a decorator does not exist in its type.
+- Two methods resolve the same field.
+- A class has `@ResolveField()` methods but no type in `@GraphQLResolver()`.
+- A root field is declared, such as a `@Mutation()`, but the schema has no type for it.
+
+A root field of the schema without resolver resolves to `null`, and a warning is logged at startup.
+
+## Configuration options
+
+`GraphQLPluginOptionsFactory.create()` accepts these options:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `schema` | `string \| string[]` | `[]` | The SDL, or the paths or globs of its files, relative to the `basePath`. |
+| `path` | `string` | `'/graphql'` | The path of the endpoint. The HTTP Plugin base path is prepended when `useHttpPluginServer` is enabled. |
+| `useHttpPluginServer` | `boolean` | `false` | Whether to serve the endpoint on the HTTP Plugin server. |
+| `port` | `number` | `4000` | The port of the standalone server. |
+| `subscriptions` | `false \| { path?: string; connectionInitWaitTimeout?: number }` | Enabled | The WebSocket endpoint of the subscriptions, served when the schema has a subscription type. `path` defaults to the path of the endpoint. See [Subscriptions](./subscriptions.mdx). |
+| `graphiql` | `boolean` | `false` | Whether `GET` requests that accept `text/html` get a [GraphiQL](https://github.com/graphql/graphiql) page, loaded from a CDN. |
+| `introspection` | `boolean` | `true` | Whether the schema can be introspected. |
+| `maxDepth` | `number` | Unlimited | The maximum depth of the selections of an operation. |
+| `validationRules` | `ValidationRule[]` | `[]` | Validation rules added to the rules of the GraphQL specification. |
+| `maskErrors` | `boolean` | `true` | Whether the message of the unknown errors is replaced by `Internal server error`. |
+| `trustProxy` | `boolean \| number \| string \| string[]` | The HTTP Plugin `trustProxy` with `useHttpPluginServer`, `false` otherwise | The proxies trusted to resolve the address of the clients from `X-Forwarded-For`, with the same values as in the HTTP Plugin. |
+| `timeout` | `boolean` | `false` | Whether every field has the default timeout. |
+| `timeoutOptions` | `{ time?: number; message?: string \| ((time) => string) }` | `{ time: 5000 }` | The default timeout and the message of the `TIMEOUT` error. |
+| `rateLimit` | `boolean` | `false` | Whether to apply rate limits to the root fields. |
+| `rateLimitOptions` | `{ ttl?; limit?; message?; by?; store? }` | `{}` | The rate limits. See [Timeouts, rate limits and cache](./timeouts-rate-limits-and-cache.mdx). |
+| `cacheOptions` | `{ ttl?: number; store?: StoreProvider<'cache'> }` | `{}` | The default time to live and the store of the cache. |
+
+## Validation of the documents
+
+The documents are validated before any field runs, over HTTP and over WebSocket:
+
+- `introspection: false` rejects the queries of `__schema` and `__type`.
+- `maxDepth` rejects the operations with deeper selections with `BAD_USER_INPUT`. `{ user { posts { title } } }` has a depth of 3. The fragments are followed, and the introspection fields are not counted, so tools can still read the schema.
+- `validationRules` adds your own rules, such as a cost analysis.
+
+Over HTTP, `graphql-http` answers the invalid documents with `400` to the clients that accept `application/graphql-response+json`, and with `200` and the `errors` to the clients that only accept `application/json`, as the [GraphQL over HTTP](https://graphql.github.io/graphql-over-http/) specification requires.
+
+## Try it with a client
+
+With `graphiql: true`, open the endpoint in a browser to write and run operations, subscriptions included. Any GraphQL client works too:
+
+```sh
+curl -X POST http://localhost:4000/graphql \
+    -H 'Content-Type: application/json' \
+    -d '{"query": "{ user(id: \"1\") { name } }"}'
+```

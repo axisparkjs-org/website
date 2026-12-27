@@ -8,7 +8,7 @@ import ApiLink from '@site/src/components/ApiLink';
 
 The `@axisparkjs/telemetry` package instruments the framework with [OpenTelemetry](https://opentelemetry.io/), the vendor-neutral standard for metrics and traces. Its `TelemetryPlugin` records:
 
-- A span and the duration of every handler: HTTP requests, WebSocket events, MCP tools, resources and prompts, and gRPC calls.
+- A span and the duration of every handler: HTTP requests, WebSocket events, MCP tools, resources and prompts, gRPC calls and GraphQL fields.
 - The occurrences of the scheduled jobs, each one in a new trace.
 - The requests rejected by the rate limits, and the hits and misses of the response cache.
 - The duration of the operations of the stores.

@@ -1,0 +1,56 @@
+---
+sidebar_position: 5
+---
+
+# Errors
+
+A field that fails resolves to `null`, and its error is added to the `errors` of the response with its `path` and `extensions.code`. The rest of `data` is returned:
+
+```json
+{
+    "data": { "users": [{ "id": "1" }], "user": null },
+    "errors": [{ "message": "User 9 not found", "locations": [{ "line": 1, "column": 17 }], "path": ["user"], "extensions": { "code": "NOT_FOUND" } }]
+}
+```
+
+When the field is non-null, `graphql-js` propagates the `null` to the nearest nullable parent, as the specification requires.
+
+## Throwing errors
+
+Throw a `GraphQLRequestError`, or one of its subclasses, to choose the code:
+
+| Error | Code |
+| --- | --- |
+| `GraphQLBadUserInputError` | `BAD_USER_INPUT` |
+| `GraphQLUnauthenticatedError` | `UNAUTHENTICATED` |
+| `GraphQLForbiddenError` | `FORBIDDEN` |
+| `GraphQLNotFoundError` | `NOT_FOUND` |
+| `GraphQLTimeoutError` | `TIMEOUT` |
+| `GraphQLRateLimitedError` | `RATE_LIMITED`, with `retryAfterMs` in the extensions |
+| `GraphQLInternalError` | `INTERNAL_SERVER_ERROR` |
+
+Each one accepts `{ extensions, cause }`: the extensions are added next to the code, and the cause is never sent to the client. `new GraphQLRequestError(message, code, options)` creates any other code:
+
+```ts
+import { GraphQLRequestError } from '@axisparkjs/graphql';
+
+throw new GraphQLRequestError('The order is already paid', 'ORDER_PAID', { extensions: { orderId: order.id } });
+```
+
+## Mapped errors
+
+The global `GraphQLReturnErrorFilter` maps the other errors with the `GraphQLErrorMapper`:
+
+| Error | Code |
+| --- | --- |
+| `PipeStepError`, such as the errors of `ValidateSchema()` | `BAD_USER_INPUT` |
+| `AuthenticationError` and `AuthorizationError` of the [Security Plugin](../security-plugin/errors.mdx) | `UNAUTHENTICATED` and `FORBIDDEN` |
+| `ExecutionTimeoutError` | `TIMEOUT` |
+| Errors with an HTTP `status`, such as the errors of `@axisparkjs/http`: 400, 401, 403, 404 and 429 | `BAD_USER_INPUT`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND` and `RATE_LIMITED` |
+| Any other error | `INTERNAL_SERVER_ERROR` |
+
+The unknown errors are logged, and their message is replaced by `Internal server error` while `maskErrors` is enabled (the default), so internal messages do not reach the clients. Set `maskErrors: false` in development to see them.
+
+## Errors of the document
+
+The errors of the document itself, such as a syntax error, an unknown field, a missing variable, `maxDepth` or a disabled introspection, are answered by `graphql-http` and `graphql-ws` before any field runs, without `data`. See [Validation of the documents](./installation.mdx#validation-of-the-documents).

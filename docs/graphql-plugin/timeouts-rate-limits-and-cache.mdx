@@ -1,0 +1,70 @@
+---
+sidebar_position: 6
+---
+
+# Timeouts, rate limits and cache
+
+The GraphQL Plugin registers the resolvers of the [timeouts](../engine-system/timeouts.mdx), the [rate limits](../engine-system/rate-limits.mdx) and the [cache](../engine-system/cache.mdx) of the engine for the GraphQL transport.
+
+## Timeouts
+
+`@Timeout()` works on any field, and fails it with `TIMEOUT` when the timeout ends. With `timeout: true`, every decorated field has the default timeout of `timeoutOptions.time`:
+
+```ts
+app.use(
+    GraphQLPlugin,
+    GraphQLPluginOptionsFactory.create({
+        schema: 'schema/*.graphql',
+        timeout: true,
+        timeoutOptions: { time: 3000, message: (time) => `The field took more than ${time}ms` }
+    })
+);
+```
+
+For subscriptions, the timeout covers the execution until the handler returns its iterable, not the life of the subscription.
+
+## Rate limits
+
+With `rateLimit: true`, the root fields (queries, mutations and subscriptions) are limited per client and field. A field beyond the limit fails with `RATE_LIMITED`, with the milliseconds until the client can try again in `extensions.retryAfterMs`. The `@ResolveField()` methods are never limited, so a list of parents does not consume the limit. `@RateLimit()` changes the limits of a field or a class.
+
+```ts
+app.use(
+    GraphQLPlugin,
+    GraphQLPluginOptionsFactory.create({
+        schema: 'schema/*.graphql',
+        rateLimit: true,
+        rateLimitOptions: { ttl: 60_000, limit: 100, by: (context) => String(context.request.headers['x-api-key'] ?? 'anonymous') }
+    })
+);
+```
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `ttl` | `number` | `60000` | The sliding window, in milliseconds. |
+| `limit` | `number` | `100` | The executions allowed in the window, per client and root field. |
+| `message` | `string \| ((retryAfterMs) => string)` | `'Too many requests. Please try again later.'` | The message of the `RATE_LIMITED` error. |
+| `by` | `'address' \| ((context: GraphQLContext) => string \| Promise<string>)` | `'address'` | How the clients are identified: the remote address of the request, resolved with `trustProxy`, or a function, for example to count per user. |
+| `store` | `StoreProvider<'rate-limit'>` | `MemoryStore()` | The store of the counters. Use a shared store, such as Redis, with several instances. See [Stores](../getting-started/stores.mdx). |
+
+## Cache
+
+`@Cache()` caches the queries by their arguments, as JSON with the keys of the objects sorted, so the order of the arguments does not change the key. The mutations and the `@ResolveField()` methods are cached only with a custom `key`, and the subscriptions never.
+
+```ts
+import { Cache } from '@axisparkjs/engine';
+import { Args, GraphQLResolver, Query } from '@axisparkjs/graphql';
+import { ProductService } from './product-service';
+
+@GraphQLResolver()
+export class ProductResolver {
+    constructor(private readonly products: ProductService) {}
+
+    @Query()
+    @Cache({ ttl: 30_000 })
+    product(@Args('id') id: string) {
+        return this.products.find(id);
+    }
+}
+```
+
+The key does not include the user. Do not cache the fields whose value depends on the client, or give them a `key` that includes it. `cacheOptions.ttl` is the default time to live, and `cacheOptions.store` the store of the values (`MemoryStore()` by default).

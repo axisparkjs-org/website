@@ -1,0 +1,66 @@
+---
+sidebar_position: 3
+---
+
+# Operations and DataLoaders
+
+An operation, such as `query { users { posts { title } } }`, executes many fields: one `users`, and one `posts` per user. Each decorated field is an execution of the engine, with its own steps. The fields of one operation share:
+
+- **One scoped container**, `context.scopedContainer`, created when the operation starts.
+- **One signal**, aborted when the HTTP client disconnects, or when a subscription completes or its socket is closed.
+- **One request**, with the headers, the remote address and the connection parameters.
+
+## The N+1 problem
+
+When `User.posts` loads the posts of one user, a list of 100 users runs 100 queries. A [DataLoader](https://github.com/graphql/dataloader) groups the loads of an operation in one batch. It must be created per operation: a loader shared by every operation would cache the data of one client for the others.
+
+The scoped container identifies the operation, so a loader per container is a loader per operation:
+
+```ts title="post-loaders.ts"
+import DataLoader from 'dataloader';
+import { Injectable, ScopedContainer } from '@axisparkjs/di';
+import { Post, PostService } from './post-service';
+
+@Injectable()
+export class PostLoaders {
+    private readonly loaders = new WeakMap<ScopedContainer, DataLoader<string, Post[]>>();
+
+    constructor(private readonly posts: PostService) {}
+
+    of(scopedContainer: ScopedContainer) {
+        let loader = this.loaders.get(scopedContainer);
+        if (!loader) {
+            // One query for every user of the operation.
+            loader = new DataLoader((userIds: readonly string[]) => this.posts.byUsers(userIds));
+            this.loaders.set(scopedContainer, loader);
+        }
+        return loader;
+    }
+}
+```
+
+```ts title="user-fields-resolver.ts"
+import { GraphQLContext, GraphQLResolver, Parent, ResolveField } from '@axisparkjs/graphql';
+import { PostLoaders } from './post-loaders';
+import { User } from './user-service';
+
+@GraphQLResolver('User')
+export class UserFieldsResolver {
+    constructor(private readonly postLoaders: PostLoaders) {}
+
+    @ResolveField()
+    posts(@Parent() user: User, @GraphQLContext() context: GraphQLContext) {
+        return this.postLoaders.of(context.scopedContainer).load(user.id);
+    }
+}
+```
+
+The `WeakMap` releases the loader when the operation ends and its container is no longer referenced.
+
+## Cost of the steps
+
+Every decorated field runs the steps of the engine, so a `@ResolveField()` on a list runs them once per item. Keep the field resolvers light, and limit the global steps that do not need to run on every field with `context.definition.kind`:
+
+- The [rate limits](./timeouts-rate-limits-and-cache.mdx#rate-limits) of the plugin only count the root fields.
+- The [cache](./timeouts-rate-limits-and-cache.mdx#cache) only caches the queries by default.
+- The fields without decorator use the default resolver of `graphql-js`, without the engine.
