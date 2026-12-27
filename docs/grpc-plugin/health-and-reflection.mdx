@@ -1,0 +1,40 @@
+---
+sidebar_position: 5
+---
+
+# Health and reflection
+
+## Health
+
+With `health: true` (the default), the server answers the standard [`grpc.health.v1.Health`](https://github.com/grpc/grpc/blob/master/doc/health-checking.md) service with the [health checks](../getting-started/health-checks.mdx) of the application. Load balancers, Kubernetes probes and tools such as `grpc-health-probe` use it.
+
+- `Check` with an empty `service` answers with the health of the application: `SERVING` when it is healthy, `NOT_SERVING` when it is unhealthy or the check fails, and `UNKNOWN` otherwise. A service of the application answers `SERVING`, and an unknown service is answered with the status `NOT_FOUND`.
+- `Watch` sends the current status, and then every change, checked every 5 seconds until the client cancels the call. An unknown service is `SERVICE_UNKNOWN`.
+
+```yaml title="deployment.yaml"
+livenessProbe:
+    grpc:
+        port: 50051
+```
+
+The proto of the health service is bundled in the package, so the application does not need to include it. It is exported as `GrpcHealthProto.packageDefinition`, for clients written with `@grpc/grpc-js`.
+
+## Reflection
+
+With `reflection: true`, the server answers the `grpc.reflection.v1` and `grpc.reflection.v1alpha` services, so tools such as `grpcurl`, Postman or `grpcui` list the services and their messages without the protos. It needs the optional `@grpc/reflection` package:
+
+```sh
+npm install @grpc/reflection
+```
+
+```ts
+app.use(
+    GrpcPlugin,
+    GrpcPluginOptionsFactory.create({
+        protos: [{ file: 'protos/users/v1/users.proto' }],
+        reflection: true
+    })
+);
+```
+
+The reflection exposes the whole contract of the server. Enable it only where the clients may see it, such as development or internal networks.
