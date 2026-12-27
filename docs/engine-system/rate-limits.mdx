@@ -19,6 +19,7 @@ The only part that depends on the transport is how the client is identified. Eac
 | HTTP | `rateLimit` | The IP address of the request. | `HttpRateLimitResolver` | `429 Too Many Requests` with a `Retry-After` header. See [HTTP rate limiting](../http-plugin/rate-limiting). |
 | WebSocket | `rateLimit` | The remote address of the connection, its id, or a function (`rateLimitOptions.by`). | `WsRateLimitResolver` | An acknowledgment with the status `429` and `retryAfterMs`. See [WebSocket rate limiting](../websocket-plugin/rate-limiting). |
 | MCP | — | Not supported yet. | — | — |
+| gRPC | `rateLimit` | The IP address of the peer, the peer, a metadata key or a function (`rateLimitOptions.by`). | `GrpcRateLimitResolver` | The status `RESOURCE_EXHAUSTED` with the trailer `retry-after-ms`. See [gRPC rate limits](../grpc-plugin/timeouts-rate-limits-and-cache.mdx#rate-limits). |
 
 ## How a request is counted
 
