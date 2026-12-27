@@ -1,0 +1,8 @@
+{
+    "label": "Telemetry",
+    "position": 10,
+    "link": {
+        "type": "generated-index",
+        "description": "Metrics and traces with OpenTelemetry: the TelemetryPlugin instruments the handlers of every transport, the scheduled jobs, the rate limits, the response cache, the stores and the health checks, and the application chooses where to export them."
+    }
+}

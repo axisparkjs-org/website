@@ -1,0 +1,114 @@
+---
+sidebar_position: 1
+---
+
+# Installation
+
+The gRPC Plugin exposes the classes decorated with `@GrpcService()` as [gRPC](https://grpc.io) services, on [`@grpc/grpc-js`](https://www.npmjs.com/package/@grpc/grpc-js). Use it for the communication between services, or for clients that need typed contracts and streaming.
+
+The transport is **proto-first**: the `.proto` files are the contract. The kind of each method (unary, server streaming, client streaming or bidirectional streaming) is read from them, never declared in TypeScript. Every call runs through the engine like HTTP routes, WebSocket events and MCP tools, so middlewares, guards, interceptors, filters, pipes, `@Signal()`, timeouts, rate limits, cache, security and telemetry work the same way.
+
+## 1. Install the package
+
+```sh
+npm install @axisparkjs/grpc
+```
+
+## 2. Write the protos
+
+```proto title="protos/users/v1/users.proto"
+syntax = "proto3";
+package users.v1;
+
+message GetUserRequest { string id = 1; }
+message User { string id = 1; string name = 2; }
+
+service UserService {
+    rpc GetUser(GetUserRequest) returns (User);
+}
+```
+
+## 3. Register and configure the plugin
+
+Pass the options factory to `app.use`. It provides defaults: the address `0.0.0.0:50051`, insecure credentials and the health service.
+
+```ts title="app.ts"
+import { AxiSparkFactory } from '@axisparkjs/core';
+import { GrpcPlugin, GrpcPluginOptionsFactory } from '@axisparkjs/grpc';
+
+export const app = AxiSparkFactory.create({
+    name: 'Users',
+    basePath: __dirname
+});
+
+app.use(
+    GrpcPlugin,
+    GrpcPluginOptionsFactory.create({
+        protos: [{ file: 'protos/users/v1/users.proto' }],
+        url: '0.0.0.0:50051'
+    })
+);
+```
+
+## 4. Implement the service
+
+```ts title="user-grpc-service.ts"
+import { GrpcMethod, GrpcNotFoundError, GrpcRequest, GrpcService } from '@axisparkjs/grpc';
+import { UserService } from './user-service';
+
+@GrpcService('users.v1.UserService')
+export class UserGrpcService {
+    constructor(private readonly users: UserService) {}
+
+    @GrpcMethod()
+    getUser(@GrpcRequest() request: { id: string }) {
+        const user = this.users.find(request.id);
+        if (!user) throw new GrpcNotFoundError(`User '${request.id}' not found`);
+        return user;
+    }
+}
+```
+
+The plugin discovers the decorated classes during the scan and resolves them through the dependency injection container. See [Services and calls](./services.mdx) for the four kinds of calls.
+
+## Protos and paths
+
+The paths of the protos, of their `includeDirs` and of the TLS certificates are relative to the `basePath` of the application. The protos are not compiled by TypeScript: copy them next to the compiled files when you build the application, for example with the `assets` of your build tool.
+
+The messages are plain objects. To type them, generate TypeScript types from the protos with tools such as [`ts-proto`](https://github.com/stephenh/ts-proto) or [`protoc-gen-es`](https://github.com/bufbuild/protobuf-es).
+
+By default, the protos are loaded with `@grpc/proto-loader` with `{ keepCase: false, longs: String, enums: String, defaults: true, oneofs: true }`: the fields are in camelCase, the 64-bit integers and the enums are strings. Change it with `loaderOptions`.
+
+## Configuration options
+
+`GrpcPluginOptionsFactory.create()` accepts these options:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `protos` | `{ file: string; includeDirs?: string[] }[]` | `[]` | The proto files of the services, relative to the `basePath`. |
+| `url` | `string` | `'0.0.0.0:50051'` | The address where the server listens. |
+| `credentials` | `{ type: 'insecure' } \| { type: 'tls'; certChain; privateKey; rootCerts?; checkClientCertificate? }` | `{ type: 'insecure' }` | The credentials of the server. The TLS paths are relative to the `basePath`, and are read when the plugin is registered. |
+| `loaderOptions` | `Options` of `@grpc/proto-loader` | See above | The options used to load the protos. |
+| `channelOptions` | `ChannelOptions` of `@grpc/grpc-js` | — | The channel options of the server. |
+| `maxReceiveMessageLength` | `number` | 4 MiB | The maximum size of a received message, in bytes. |
+| `maxSendMessageLength` | `number` | Unlimited | The maximum size of a sent message, in bytes. |
+| `shutdownTimeout` | `number` | `5000` | The milliseconds the server waits for the calls in progress when the application stops, before it cancels them. |
+| `maskErrors` | `boolean` | `true` | Whether the details of the unknown errors are replaced by `Internal server error`. |
+| `health` | `boolean` | `true` | Whether to serve the `grpc.health.v1.Health` service. See [Health and reflection](./health-and-reflection.mdx). |
+| `reflection` | `boolean` | `false` | Whether to serve the server reflection. It requires `@grpc/reflection`. |
+| `timeout` | `boolean` | `false` | Whether every method has the default timeout. |
+| `timeoutOptions` | `{ time?: number; message?: string \| ((time) => string) }` | `{ time: 5000 }` | The default timeout and the details of the `DEADLINE_EXCEEDED` status. |
+| `rateLimit` | `boolean` | `false` | Whether to apply rate limits to the calls. |
+| `rateLimitOptions` | `{ ttl?; limit?; message?; by?; store? }` | `{}` | The rate limits. See [Timeouts, rate limits and cache](./timeouts-rate-limits-and-cache.mdx). |
+| `cacheOptions` | `{ ttl?: number; store?: StoreProvider<'cache'> }` | `{}` | The default time to live and the store of the cache. |
+
+## Try it with a client
+
+With `reflection: true`, tools such as [`grpcurl`](https://github.com/fullstorydev/grpcurl) list and call the services without the protos:
+
+```sh
+grpcurl -plaintext localhost:50051 list
+grpcurl -plaintext -d '{"id": "1"}' localhost:50051 users.v1.UserService/GetUser
+```
+
+Without reflection, pass the protos with `-proto`.

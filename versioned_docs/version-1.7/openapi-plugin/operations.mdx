@@ -1,0 +1,99 @@
+---
+sidebar_position: 5
+---
+
+# Describe the operations
+
+Each route is an operation of the OpenAPI document. By default, an operation gets a generated summary (`GET /api/todos/{id} TodoController.find`) and the name of its controller as tag. These decorators describe the operations, so documentation tools such as Swagger UI group them by tag and show their summaries and descriptions.
+
+```ts title="todo-controller.ts"
+import { Body, Controller, Get, Path, Post } from '@axisparkjs/http';
+import { OpenApiBody, OpenApiExclude, OpenApiOperation, OpenApiParam, OpenApiTags } from '@axisparkjs/openapi';
+
+@Controller('todos')
+@OpenApiTags('Todos')
+export class TodoController {
+    @Get(':id')
+    @OpenApiOperation({ summary: 'Find a todo', description: 'Returns a todo by id' })
+    @OpenApiParam({ name: 'id', description: 'Todo id', format: 'uuid' })
+    find(@Path('id') id: string) {}
+
+    @Post()
+    @OpenApiBody({ description: 'The todo to create', examples: { simple: { value: { task: 'Write the docs' } } } })
+    create(@Body() todo: Todo) {}
+
+    @Get('internal')
+    @OpenApiExclude()
+    internal() {}
+}
+```
+
+## @OpenApiOperation
+
+Describes the operation of a method.
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `summary` | `string` | A short summary. It replaces the generated one. |
+| `description` | `string` | A long description. CommonMark syntax can be used. |
+| `operationId` | `string` | The identifier of the operation. It replaces the generated one, for example `todo-find`. |
+| `deprecated` | `boolean` | Marks the operation as deprecated. |
+| `externalDocs` | `{ url: string; description?: string }` | A link to external documentation. |
+
+## @OpenApiTags
+
+Tags the operations of a controller or of a method. The tags of a method are added to the tags of its class. An operation without tags gets the name of its controller without the `Controller` suffix, for example `Todo` for `TodoController`.
+
+## @OpenApiExclude
+
+Hides a route, or every route of a controller, from the document. The routes keep working.
+
+## Parameters
+
+`@OpenApiParam`, `@OpenApiQuery`, `@OpenApiHeader` and `@OpenApiCookie` describe a path, query, header or cookie parameter. When the method has a parameter with the same name and location, such as `@Path('id')`, the decorator completes it; otherwise, it adds a parameter that is not in the signature, for example a header read by a middleware.
+
+```ts
+@Get()
+@OpenApiQuery({ name: 'page', type: 'integer', minimum: 1, description: 'The page to return', example: 1 })
+@OpenApiHeader({ name: 'X-Request-Id', type: 'string', format: 'uuid' })
+list(@Query('page') page: number) {}
+```
+
+`description`, `required`, `deprecated`, `example` and `examples` describe the parameter. The rest of the options, the same of `@OpenApiProperty`, describe its schema. Without `type`, the type inferred from the signature is kept. Path parameters are always required.
+
+## @OpenApiBody
+
+Describes the request body of a method.
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `type` and the schema options | Same as `@OpenApiProperty` | The schema of the body. Without `type`, the class of the `@Body()` parameter. |
+| `description` | `string` | The description of the body. |
+| `required` | `boolean` | Whether the body is required. |
+| `contentType` | `string \| string[]` | The media types. Defaults to `application/json`. |
+| `examples` | `Record<string, OpenApiExample>` | Named examples. |
+
+## Named examples
+
+`@OpenApiBody` and `@OpenApiResponse` accept `examples`: a record of OpenAPI Example Objects, with `summary`, `description` and `value` (or `externalValue`).
+
+```ts
+@Get(':id')
+@OpenApiResponse({
+    statusCode: 200,
+    type: Todo,
+    description: 'The todo',
+    examples: {
+        pending: { summary: 'A pending todo', value: { task: 'Write the docs', done: false } },
+        done: { summary: 'A finished todo', value: { task: 'Write the docs', done: true } }
+    }
+})
+find(@Path('id') id: string) {}
+```
+
+## Options
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `defaultSummary` | `boolean` | `true` | Generates the summary of the operations without `@OpenApiOperation({ summary })`. Set it to `false` to omit it. |
+| `defaultTags` | `boolean` | `true` | Tags the operations without `@OpenApiTags` with the name of their controller. |

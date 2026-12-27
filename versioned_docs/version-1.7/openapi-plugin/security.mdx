@@ -1,0 +1,77 @@
+---
+sidebar_position: 3
+---
+
+# Security
+
+The OpenAPI document describes how to authenticate with the API. Clients generated from the document send the credentials, and tools such as Swagger UI show the Authorize button.
+
+The plugin reads the `@Secured()` decorator of the [Security Plugin](../security-plugin/installation.mdx): the routes protected with it, on the controller or on the method, get the security requirements in the document. The rest of the routes are documented as public.
+
+## Configure the security schemes
+
+Declare the authentication methods of the API with the `securitySchemes` option. Each key is the name of a scheme, and each value is an OpenAPI Security Scheme Object.
+
+```ts title="app.ts"
+import { OpenApiPlugin, OpenApiPluginOptionsFactory } from '@axisparkjs/openapi';
+
+app.use(
+    OpenApiPlugin,
+    OpenApiPluginOptionsFactory.create({
+        info: { title: 'Documents API', version: '1.0.0' },
+        securitySchemes: {
+            bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+            apiKey: { type: 'apiKey', in: 'header', name: 'X-API-Key' }
+        },
+        defaultSecurity: [{ bearer: [] }]
+    })
+);
+```
+
+```ts title="reports-controller.ts"
+import { Controller, Get } from '@axisparkjs/http';
+import { Secured } from '@axisparkjs/security';
+
+@Controller('reports')
+@Secured({ policies: [SignedInPolicy] })
+export class ReportsController {
+    // Documented with `security: [{ bearer: [] }]` and the 401 and 403 responses.
+    @Get()
+    list() {}
+}
+```
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `securitySchemes` | `Record<string, OpenApiSecurityScheme>` | `undefined` | The schemes written to `components.securitySchemes`: `apiKey`, `http`, `mutualTLS`, `oauth2` or `openIdConnect`. |
+| `defaultSecurity` | `OpenApiSecurityRequirement[]` | Any of the schemes | The security requirements of the routes protected with `@Secured()` that do not set their own. |
+| `securedResponses` | `boolean` | `true` | Adds the `401 Unauthorized` and `403 Forbidden` responses to the routes protected with `@Secured()`. |
+
+A security requirement is an object with the names of the schemes and their scopes, for example `{ oauth: ['read:reports'] }`. Use an empty array for the schemes without scopes. Every scheme of one requirement is needed; with several requirements, any of them is enough.
+
+> The `401` and `403` responses never replace a response with the same status code declared with `@OpenApiResponse`.
+
+## @OpenApiSecurity
+
+Sets the security requirements of a controller or a route instead of `defaultSecurity`. The requirements of a method replace the requirements of its class.
+
+```ts title="reports-controller.ts"
+import { Controller, Get } from '@axisparkjs/http';
+import { OpenApiSecurity } from '@axisparkjs/openapi';
+import { Secured } from '@axisparkjs/security';
+
+@Controller('reports')
+@Secured({ policies: [SignedInPolicy] })
+export class ReportsController {
+    @Get('export')
+    @OpenApiSecurity([{ apiKey: [] }])
+    export() {}
+
+    // The authentication is optional: documented as public.
+    @Get('preview')
+    @OpenApiSecurity([])
+    preview() {}
+}
+```
+
+`@OpenApiSecurity` only changes the document. Use `@Secured()` to protect the routes.

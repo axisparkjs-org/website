@@ -1,0 +1,68 @@
+---
+sidebar_position: 4
+---
+
+# Timeouts, rate limits and cache
+
+The gRPC Plugin registers the resolvers of the [timeouts](../engine-system/timeouts.mdx), the [rate limits](../engine-system/rate-limits.mdx) and the [cache](../engine-system/cache.mdx) of the engine for the gRPC transport.
+
+## Timeouts
+
+`@Timeout()` works on any method, and answers `DEADLINE_EXCEEDED` when the timeout ends. With `timeout: true`, every method has the default timeout of `timeoutOptions.time`:
+
+```ts
+app.use(
+    GrpcPlugin,
+    GrpcPluginOptionsFactory.create({
+        protos: [{ file: 'protos/users/v1/users.proto' }],
+        timeout: true,
+        timeoutOptions: { time: 3000, message: (time) => `The call took more than ${time}ms` }
+    })
+);
+```
+
+- For server and bidirectional streaming, the timeout covers the execution until the handler returns its iterable, not the consumption of the stream.
+- The deadline of the client is not an engine timeout: when it expires, `@grpc/grpc-js` cancels the call and `@Signal()` is aborted.
+
+## Rate limits
+
+With `rateLimit: true`, the calls are limited per client and method. A call beyond the limit is answered with `RESOURCE_EXHAUSTED` and the trailer `retry-after-ms`, with the milliseconds until the client can call again. `@RateLimit()` changes the limits of a method or a class.
+
+```ts
+app.use(
+    GrpcPlugin,
+    GrpcPluginOptionsFactory.create({
+        protos: [{ file: 'protos/users/v1/users.proto' }],
+        rateLimit: true,
+        rateLimitOptions: { ttl: 60_000, limit: 100, by: 'metadata:x-api-key' }
+    })
+);
+```
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `ttl` | `number` | `60000` | The sliding window, in milliseconds. |
+| `limit` | `number` | `100` | The calls allowed in the window, per client and method. |
+| `message` | `string \| ((retryAfterMs) => string)` | `'Too many requests. Please try again later.'` | The details of the `RESOURCE_EXHAUSTED` status. |
+| `by` | `'address' \| 'peer' \| 'metadata:<key>' \| ((context: GrpcContext) => string \| Promise<string>)` | `'address'` | How the clients are identified: the IP address of the peer (or the peer when it has none), the whole peer, the value of a metadata key, or a function. |
+| `store` | `StoreProvider<'rate-limit'>` | `MemoryStore()` | The store of the counters. Use a shared store, such as Redis, with several instances. See [Stores](../getting-started/stores.mdx). |
+
+## Cache
+
+`@Cache()` caches the responses of the unary methods. The key is the request message, with the keys of its objects sorted and the binary fields in base64, so the same request always has the same key. The streaming methods are never cached.
+
+```ts
+import { Cache } from '@axisparkjs/engine';
+import { GrpcMethod, GrpcRequest, GrpcService } from '@axisparkjs/grpc';
+
+@GrpcService('catalog.v1.ProductService')
+export class ProductGrpcService {
+    @GrpcMethod()
+    @Cache({ ttl: 30_000 })
+    getProduct(@GrpcRequest() request: { id: string }) {
+        return this.products.find(request.id);
+    }
+}
+```
+
+`cacheOptions.ttl` is the default time to live, and `cacheOptions.store` the store of the responses (`MemoryStore()` by default).

@@ -1,0 +1,8 @@
+{
+    "label": "GraphQL Plugin",
+    "position": 9.2,
+    "link": {
+        "type": "generated-index",
+        "description": "The GraphQL Plugin serves a GraphQL API whose fields are resolved by AxiSpark.js classes, with the schema as the contract. This section covers installation, resolvers, operations and DataLoaders, subscriptions, errors, timeouts, rate limits and cache, and security."
+    }
+}

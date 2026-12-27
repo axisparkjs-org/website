@@ -1,0 +1,76 @@
+---
+sidebar_position: 3
+---
+
+# Results and errors
+
+## Results
+
+The value returned by a handler is the response of the call:
+
+| Kind | Result |
+| --- | --- |
+| Unary and client streaming | The response message. `undefined` and `null` send an empty message. |
+| Server and bidirectional streaming | An `AsyncIterable`, such as an async generator. Each item is written to the call, and the call ends when the iterable ends. |
+
+The streams are written with backpressure: when the client reads slower than the server writes, the next item is requested only when the call can take it. When the client cancels the call, `@Signal()` is aborted and the iterator is closed with `return()`, so the `finally` blocks of the generator run. When the iterable throws, the call ends with the status of the error.
+
+To send metadata, return a result of `GrpcResults`:
+
+```ts
+import { GrpcMethod, GrpcRequest, GrpcResults, GrpcService } from '@axisparkjs/grpc';
+
+@GrpcService('users.v1.UserService')
+export class UserGrpcService {
+    @GrpcMethod()
+    getUser(@GrpcRequest() request: { id: string }) {
+        return GrpcResults.Ok({ id: request.id, name: 'Ada' }, { metadata: { 'x-cache': 'miss' }, trailers: { 'x-version': '2' } });
+    }
+}
+```
+
+- `GrpcResults.Ok(value, { metadata, trailers })` sends the metadata of the response before the first message, and the trailers with the status.
+- `GrpcResults.Error(error)` answers with a `GrpcError`.
+
+## Errors
+
+A call is always answered with a gRPC status. Throw a subclass of `GrpcError` to choose it:
+
+| Error | Status |
+| --- | --- |
+| `GrpcCancelledError` | `CANCELLED` |
+| `GrpcUnknownError` | `UNKNOWN` |
+| `GrpcInvalidArgumentError` | `INVALID_ARGUMENT` |
+| `GrpcDeadlineExceededError` | `DEADLINE_EXCEEDED` |
+| `GrpcNotFoundError` | `NOT_FOUND` |
+| `GrpcAlreadyExistsError` | `ALREADY_EXISTS` |
+| `GrpcPermissionDeniedError` | `PERMISSION_DENIED` |
+| `GrpcResourceExhaustedError` | `RESOURCE_EXHAUSTED` |
+| `GrpcFailedPreconditionError` | `FAILED_PRECONDITION` |
+| `GrpcAbortedError` | `ABORTED` |
+| `GrpcOutOfRangeError` | `OUT_OF_RANGE` |
+| `GrpcUnimplementedError` | `UNIMPLEMENTED` |
+| `GrpcInternalError` | `INTERNAL` |
+| `GrpcUnavailableError` | `UNAVAILABLE` |
+| `GrpcDataLossError` | `DATA_LOSS` |
+| `GrpcUnauthenticatedError` | `UNAUTHENTICATED` |
+
+Each one accepts `{ metadata, cause }`: the metadata is sent in the trailers of the status, and the cause is never sent to the client. `new GrpcError(message, code, options)` creates any other status.
+
+```ts
+import { GrpcFailedPreconditionError } from '@axisparkjs/grpc';
+
+throw new GrpcFailedPreconditionError('The order is already paid', { metadata: { 'x-order-state': 'paid' } });
+```
+
+The global `GrpcReturnErrorFilter` maps the other errors with the `GrpcErrorMapper`:
+
+| Error | Status |
+| --- | --- |
+| `PipeStepError`, such as the errors of `ValidateSchema()` | `INVALID_ARGUMENT` |
+| `AuthenticationError` and `AuthorizationError` of the [Security Plugin](../security-plugin/errors.mdx) | `UNAUTHENTICATED` and `PERMISSION_DENIED` |
+| `ExecutionTimeoutError` | `DEADLINE_EXCEEDED` |
+| Errors with an HTTP `status`, such as the errors of `@axisparkjs/http`: 400, 401, 403, 404, 409, 412, 429, 501 and 503 | `INVALID_ARGUMENT`, `UNAUTHENTICATED`, `PERMISSION_DENIED`, `NOT_FOUND`, `ALREADY_EXISTS`, `FAILED_PRECONDITION`, `RESOURCE_EXHAUSTED`, `UNIMPLEMENTED` and `UNAVAILABLE` |
+| Any other error | `INTERNAL` |
+
+The unknown errors are logged, and their details are replaced by `Internal server error` while `maskErrors` is enabled (the default), so internal messages do not reach the clients. Set `maskErrors: false` in development to see them.

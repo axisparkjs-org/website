@@ -1,0 +1,86 @@
+---
+sidebar_position: 4
+---
+
+# Instrumentation Hooks
+
+The packages of the framework do not depend on OpenTelemetry. They expose small hooks, registered statically, and the `TelemetryPlugin` implements them. You can implement them too, for example for a lightweight Prometheus-only instrumentation, or to measure something specific of your application.
+
+Only one hook of each kind is registered: a new one replaces the previous one, so do not use them together with the `TelemetryPlugin`. Passing `undefined` removes it. Without a hook, the framework only runs an `undefined` check.
+
+| Hook | Package | Registration |
+| --- | --- | --- |
+| `ExecutionInstrumentation` | `@axisparkjs/engine` | `ExecutionEngine.registerInstrumentation()` |
+| `HttpInstrumentation` | `@axisparkjs/http` | `HttpEngine.registerInstrumentation()` |
+| `RateLimitInstrumentation` | `@axisparkjs/engine` | `RateLimitProcessor.registerInstrumentation()` |
+| `CacheInstrumentation` | `@axisparkjs/engine` | `CacheProcessor.registerInstrumentation()` |
+| `JobInstrumentation` | `@axisparkjs/schedule` | `SchedulerRunner.registerInstrumentation()` |
+| `LogEnricher` | `@axisparkjs/logger` | `Logger.registerEnricher()` |
+
+The last result of each health check is read with `HealthEngine.getLastResults()`, which never runs the checks.
+
+## Wrapping the work
+
+The execution, HTTP and job hooks **wrap** the work instead of being notified when it starts and ends, so they can run it inside their own context, and the work started by the handler belongs to it. They receive a `next` function that runs the work and resolves with its result. They must call it once and wait for it:
+
+```ts title="slow-handlers.ts"
+import { ExecutionContext, ExecutionEngine, ExecutionInstrumentation, ExecutionResult } from '@axisparkjs/engine';
+
+/** Logs the handlers that take more than a second. */
+export class SlowHandlers implements ExecutionInstrumentation {
+    async wrap(context: ExecutionContext, next: () => Promise<ExecutionResult>): Promise<void> {
+        const start = performance.now();
+        const { outcome, cacheHit } = await next();
+        const duration = performance.now() - start;
+        if (duration > 1_000) console.warn(`${context.target.name}.${String(context.propertyKey)} took ${duration}ms (${outcome}, cache hit: ${cacheHit})`);
+    }
+}
+
+ExecutionEngine.registerInstrumentation(new SlowHandlers());
+```
+
+The framework never depends on the hook: when the work fails, its error is thrown also when the hook does not propagate it, and when the hook does not call `next`, the work runs after it.
+
+## Execution
+
+`ExecutionEngine.execute()` runs the handlers of every transport, and resolves with its `ExecutionResult`:
+
+```ts
+type ExecutionOutcome = 'success' | 'error' | 'timeout' | 'aborted';
+
+interface ExecutionResult {
+    outcome: ExecutionOutcome;
+    /** The error of the execution, also when a filter handled it (`context.error`). */
+    error?: Error;
+    /** Whether the result came from the cache and the handler was not invoked. */
+    cacheHit: boolean;
+}
+```
+
+`next` rejects when the execution fails outside the handler and its steps, such as an after step that throws or a response that cannot be sent.
+
+## HTTP
+
+`HttpInstrumentation` wraps the whole HTTP request, from the host and version matching to the end of the response, including the `500` answered when sending the response fails. When `wrap` is called, the context only has the `request`, the `response` and the `session`. `next` fills the rest before it runs the execution:
+
+- `context.route`: the `RouteDefinition` chosen by the host and version matching. Its `path` is the template of the route and its `httpMethod` the method.
+- `context.response.statusCode`: the status code of the response, once `next` resolves.
+
+## Rate limits and cache
+
+`RateLimitInstrumentation.rejected(context, decision)` is called when the rate limit of any transport rejects a request. `CacheInstrumentation.request(context, outcome)` is called once for each request of a cached handler, with `hit` or `miss`. They must not throw, and they are not awaited.
+
+## Jobs
+
+`JobInstrumentation.wrap(job, scheduledAt, next)` wraps each occurrence of a job, including the lock of the exclusive jobs. `next` never rejects: it resolves with the `outcome` (`executed`, `skipped` or `failed`), the `skipReason` (`locked` or `lock_error`) and the `error`. The optional `missed(job, since)` and `lockLost(job)` report the missed executions and the `no-overlap` jobs that lose their lock.
+
+## Logs
+
+A `LogEnricher` returns metadata added to every log entry of every logger. It runs synchronously when the entry is built, so it reads the context of the code that logs, and its values never override the metadata of the logger or of the call:
+
+```ts
+import { Logger } from '@axisparkjs/logger';
+import { requestContext } from './request-context';
+
+Logger.registerEnricher(() => ({ tenant: requestContext.getStore()?.tenant }));
+```

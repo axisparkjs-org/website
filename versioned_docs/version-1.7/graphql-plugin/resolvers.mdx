@@ -1,0 +1,138 @@
+---
+sidebar_position: 2
+---
+
+# Resolvers
+
+Declare a resolver with `@GraphQLResolver()` and bind its methods to the fields of the schema:
+
+| Decorator | Field |
+| --- | --- |
+| `@Query(name?)` | A field of the query type, such as `Query.user`. |
+| `@Mutation(name?)` | A field of the mutation type, such as `Mutation.createUser`. |
+| `@Subscription(name?)` | A field of the subscription type. See [Subscriptions](./subscriptions.mdx). |
+| `@ResolveField(name?)` | A field of the object type of its class, `@GraphQLResolver('User')`, such as `User.posts`. |
+
+The field name defaults to the method name. The root types are read from the schema, so they can have other names, such as `schema { query: RootQuery }`.
+
+```graphql title="schema/schema.graphql"
+type Query {
+    user(id: ID!): User
+}
+
+type Mutation {
+    createUser(input: CreateUserInput!): User!
+}
+
+type User {
+    id: ID!
+    name: String!
+    posts: [Post!]!
+}
+
+type Post {
+    id: ID!
+    title: String!
+}
+
+input CreateUserInput {
+    name: String!
+}
+```
+
+```ts title="user-resolver.ts"
+import { Pipe, Timeout, ValidateSchema } from '@axisparkjs/engine';
+import { Args, GraphQLNotFoundError, GraphQLResolver, Mutation, Parent, Query, ResolveField } from '@axisparkjs/graphql';
+import { CreateUserInput } from './create-user-input';
+import { PostService } from './post-service';
+import { User, UserService } from './user-service';
+
+@GraphQLResolver()
+export class UserResolver {
+    constructor(private readonly users: UserService) {}
+
+    @Query()
+    @Timeout(2000)
+    async user(@Args('id') id: string) {
+        const user = await this.users.find(id);
+        if (!user) throw new GraphQLNotFoundError(`User ${id} not found`);
+        return user;
+    }
+
+    @Mutation()
+    createUser(@Args('input') @Pipe(ValidateSchema()) input: CreateUserInput) {
+        return this.users.create(input);
+    }
+}
+
+@GraphQLResolver('User')
+export class UserFieldsResolver {
+    constructor(private readonly posts: PostService) {}
+
+    @ResolveField()
+    posts(@Parent() user: User) {
+        return this.posts.byUser(user.id);
+    }
+}
+```
+
+```ts title="create-user-input.ts"
+import { IsString, MinLength } from 'class-validator';
+
+export class CreateUserInput {
+    @IsString()
+    @MinLength(2)
+    name: string;
+}
+```
+
+Only the decorated fields run through the engine. The other fields, such as `User.name`, keep the default resolver of `graphql-js`, which reads the property of the parent object, so they cost nothing. A resolver returns the value of the field; `undefined` is `null`.
+
+## Parameters
+
+| Decorator | Value |
+| --- | --- |
+| `@Args()` | Every argument of the field, as an object. |
+| `@Args('name')` | One argument, or `undefined`. Combine it with `@Pipe(ValidateSchema())` to validate an input type with a class. |
+| `@Parent()` | The object whose field is resolved. `undefined` for the root fields. |
+| `@Info()` | The `GraphQLResolveInfo` of the field. |
+| `@GraphQLRequest()` | The `GraphQLOperationRequest`: the `headers` and the `remoteAddress` of the request and, for subscriptions, the `connectionParams` of the client. |
+| `GraphQLContext()` | The whole `GraphQLContext`. |
+| `@Signal()` | Aborted when the HTTP client disconnects, or when a subscription completes or its socket is closed. |
+
+A validation error of a pipe fails the field with `BAD_USER_INPUT`.
+
+## Context
+
+`GraphQLContext` extends the `ExecutionContext` of the engine:
+
+| Property | Description |
+| --- | --- |
+| `operation` | The operation: `type` (`query`, `mutation` or `subscription`), `name`, `document` and `variables`. |
+| `request` | The `GraphQLOperationRequest` of the operation. |
+| `definition` | The `GraphQLFieldDefinition` of the field: `parentType`, `fieldName` and `kind` (`query`, `mutation`, `subscription` or `field`). |
+| `parent` | The parent value of the field. |
+| `args` | The arguments of the field. |
+| `info` | The `GraphQLResolveInfo` of the field. |
+| `scopedContainer` | The scoped container of the operation, shared by all its fields. See [Operations and DataLoaders](./operations-and-dataloaders.mdx). |
+| `signal` | The signal of the operation. |
+
+## Steps limited to GraphQL
+
+A step with `transport: ExecutionTransport.GraphQL` only runs for the GraphQL fields. A class can resolve GraphQL fields and be an HTTP controller at the same time: the engine generates the plan of each method once per transport. Use `context.definition.kind` to treat the root fields and the `@ResolveField()` methods differently:
+
+```ts
+import { Check, Context, ExecutionTransport, Guard } from '@axisparkjs/engine';
+import { GraphQLContext, GraphQLUnauthenticatedError } from '@axisparkjs/graphql';
+
+@Guard({ transport: ExecutionTransport.GraphQL, global: false })
+export class GraphQLAuthGuard {
+    @Check()
+    check(@Context() context: GraphQLContext) {
+        const token = context.request.headers.authorization ?? context.request.connectionParams?.authorization;
+        if (token !== `Bearer ${process.env.API_TOKEN}`) throw new GraphQLUnauthenticatedError('Missing or invalid token');
+    }
+}
+```
+
+Apply it with `@Use(GraphQLAuthGuard)` on a method or a class.

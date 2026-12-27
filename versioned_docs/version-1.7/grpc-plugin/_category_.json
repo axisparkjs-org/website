@@ -1,0 +1,8 @@
+{
+    "label": "gRPC Plugin",
+    "position": 9.1,
+    "link": {
+        "type": "generated-index",
+        "description": "The gRPC Plugin exposes AxiSpark.js classes as gRPC services, with the protos as the contract. This section covers installation, services and the four kinds of calls, results and errors, timeouts, rate limits and cache, health, reflection and security."
+    }
+}

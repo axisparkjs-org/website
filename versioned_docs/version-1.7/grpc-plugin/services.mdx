@@ -1,0 +1,116 @@
+---
+sidebar_position: 2
+---
+
+# Services and calls
+
+Declare a service with `@GrpcService()` and bind its methods to the methods of the proto with `@GrpcMethod()`. The kind of each method is read from the proto, so the same decorator serves the four kinds of calls.
+
+```proto title="protos/users/v1/users.proto"
+syntax = "proto3";
+package users.v1;
+
+message GetUserRequest { string id = 1; }
+message ListUsersRequest { int32 limit = 1; }
+message User { string id = 1; string name = 2; }
+message Chunk { bytes data = 1; }
+message UploadResult { int32 size = 1; }
+message ChatMessage { string text = 1; }
+
+service UserService {
+    rpc GetUser(GetUserRequest) returns (User);
+    rpc ListUsers(ListUsersRequest) returns (stream User);
+    rpc Upload(stream Chunk) returns (UploadResult);
+    rpc Chat(stream ChatMessage) returns (stream ChatMessage);
+}
+```
+
+```ts title="user-grpc-service.ts"
+import { Pipe, Signal, Timeout, ValidateSchema } from '@axisparkjs/engine';
+import { GrpcMetadata, GrpcMethod, GrpcNotFoundError, GrpcRequest, GrpcService, GrpcStream } from '@axisparkjs/grpc';
+import { GetUserRequest, ListUsersRequest } from './users.dto';
+import { UserService } from './user-service';
+
+@GrpcService('users.v1.UserService')
+export class UserGrpcService {
+    constructor(private readonly users: UserService) {}
+
+    // Unary. The proto method defaults to the PascalCase of the property: getUser -> GetUser.
+    @GrpcMethod()
+    @Timeout(2000)
+    getUser(@GrpcRequest() @Pipe(ValidateSchema()) request: GetUserRequest, @GrpcMetadata('x-tenant') tenant: string | undefined) {
+        const user = this.users.find(request.id, tenant);
+        if (!user) throw new GrpcNotFoundError(`User '${request.id}' not found`);
+        return user;
+    }
+
+    // Server streaming: return an AsyncIterable, such as an async generator.
+    @GrpcMethod('ListUsers')
+    async *list(@GrpcRequest() request: ListUsersRequest, @Signal() signal: AbortSignal) {
+        for await (const user of this.users.stream(request.limit, signal)) yield user;
+    }
+
+    // Client streaming: read the messages, and return the response.
+    @GrpcMethod()
+    async upload(@GrpcStream() chunks: AsyncIterable<{ data: Buffer }>) {
+        let size = 0;
+        for await (const chunk of chunks) size += chunk.data.length;
+        return { size };
+    }
+
+    // Bidirectional streaming.
+    @GrpcMethod()
+    async *chat(@GrpcStream() messages: AsyncIterable<{ text: string }>) {
+        for await (const message of messages) yield { text: `echo: ${message.text}` };
+    }
+}
+```
+
+## Decorators
+
+| Decorator | Description |
+| --- | --- |
+| `@GrpcService(name)` | Marks the class as the implementation of a service of the protos, with its full name, such as `users.v1.UserService`. |
+| `@GrpcMethod(name?)` | Binds the method to a method of the service. The name defaults to the PascalCase of the property: `getUser` and `get_user` are `GetUser`. |
+
+Several classes can implement methods of the same service. A method of the proto without handler is answered with `UNIMPLEMENTED`, and a warning is logged at startup.
+
+A class can be an HTTP controller and a gRPC service at the same time: the engine generates the plan of each method once per transport, so steps limited to a transport, such as `@Guard({ transport: ExecutionTransport.Grpc })`, only run for the gRPC calls.
+
+## Validation at startup
+
+The decorators are checked against the protos when the plugin is registered, so a mistake fails at startup, not at runtime. A `GrpcDefinitionError` is thrown when:
+
+- The service of `@GrpcService()` does not exist in the protos.
+- The method of `@GrpcMethod()` does not exist in the service.
+- Two methods handle the same proto method.
+- `@GrpcRequest()` is used in a client or bidirectional streaming method, or `@GrpcStream()` in a unary or server streaming method.
+
+## Parameters
+
+| Decorator | Value |
+| --- | --- |
+| `@GrpcRequest()` | The request message. Only for unary and server streaming methods. |
+| `@GrpcStream()` | The incoming messages, as an `AsyncIterable`. Only for client and bidirectional streaming methods. Leaving the loop before the end does not close the call. |
+| `@GrpcMetadata()` | Every key of the metadata, in lower case, with its value, or the list of its values when it has several. |
+| `@GrpcMetadata('key')` | The first value of a key, or `undefined`. |
+| `@GrpcCall()` | The call of `@grpc/grpc-js`: unary, readable, writable or duplex, according to the kind of the method. |
+| `GrpcContext()` | The whole `GrpcContext`. |
+| `@Signal()` | Aborted with a `ClientDisconnectedError` when the client cancels the call or its deadline expires. |
+
+Pipes, such as `@Pipe(ValidateSchema())`, work on `@GrpcRequest()` like on any other parameter. A validation error answers `INVALID_ARGUMENT`.
+
+## Context
+
+`GrpcContext` extends the `ExecutionContext` of the engine, with its own scoped container per call:
+
+| Property | Description |
+| --- | --- |
+| `call` | The call of `@grpc/grpc-js`. |
+| `callback` | The callback that answers unary and client streaming calls. `undefined` for the other kinds. |
+| `definition` | The `GrpcMethodDefinition` of the method: service, name, path and kind. |
+| `metadata` | The `Metadata` of the request. |
+| `peer` | The peer of the call, such as `ipv4:127.0.0.1:52344`. |
+| `remoteAddress` | The IP address of the client, parsed from the peer, or `undefined` for peers without IP, such as Unix sockets. |
+| `request` | The request message, for unary and server streaming methods. |
+| `response` | The outcome of the call (`code` and `message`), set when its result is processed. |
