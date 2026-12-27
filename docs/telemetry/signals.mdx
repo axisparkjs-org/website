@@ -4,11 +4,11 @@ sidebar_position: 2
 
 # Signals
 
-The names and the attributes follow the [OpenTelemetry semantic conventions](https://opentelemetry.io/docs/specs/semconv/) where they exist (`http.*`, `graphql.*`, `error.type`). The others start with `axispark.`.
+The names and the attributes follow the [OpenTelemetry semantic conventions](https://opentelemetry.io/docs/specs/semconv/) where they exist (`http.*`, `rpc.*`, `graphql.*`, `error.type`). The others start with `axispark.`.
 
 | Signal | Name | Attributes |
 | --- | --- | --- |
-| Span | `<METHOD> <route>`, `<event>`, `<capability> <name>`, `<operation type> <Type>.<field>` | `axispark.transport`, `axispark.handler` (`Class.method`), `outcome`, `axispark.cache.hit`, `http.request.method`, `http.route`, `http.response.status_code`, `axispark.websocket.event`, `axispark.mcp.capability`, `axispark.mcp.name`, `graphql.operation.type`, `graphql.operation.name`, `axispark.graphql.field`, `error.type` |
+| Span | `<METHOD> <route>`, `<event>`, `<capability> <name>`, `<package.Service>/<Method>`, `<operation type> <Type>.<field>` | `axispark.transport`, `axispark.handler` (`Class.method`), `outcome`, `axispark.cache.hit`, `http.request.method`, `http.route`, `http.response.status_code`, `axispark.websocket.event`, `axispark.mcp.capability`, `axispark.mcp.name`, `rpc.system`, `rpc.service`, `rpc.method`, `rpc.grpc.status_code`, `graphql.operation.type`, `graphql.operation.name`, `axispark.graphql.field`, `error.type` |
 | Histogram | `http.server.request.duration` (s) | `http.request.method`, `http.route`, `http.response.status_code`, `error.type` |
 | Histogram | `axispark.execution.duration` (s) | `axispark.transport`, `axispark.handler`, `outcome`, `axispark.cache.hit` |
 | Counter | `axispark.rate_limit.rejections` | `axispark.transport`, `axispark.handler` |
@@ -31,6 +31,7 @@ Every handler of every transport runs in a span, and the spans created by the ha
 | HTTP | `<METHOD> <route>`, such as `GET /api/orders/:id` | `SERVER` |
 | WebSocket | The registered event, or its pattern for the regex events, such as `/^chat:/` | `CONSUMER` |
 | MCP | `<capability> <name>`, such as `tool search` or `resource products://{id}` | `SERVER` |
+| gRPC | `<package.Service>/<Method>`, such as `users.v1.UserService/GetUser`, with `rpc.system` (`grpc`), `rpc.service`, `rpc.method` and the `rpc.grpc.status_code` of the call | `SERVER` |
 | GraphQL | `<operation type> <Type>.<field>`, such as `query Query.user` or `query User.posts`, with `graphql.operation.type`, `graphql.operation.name` and `axispark.graphql.field` | `SERVER` for the root fields, `INTERNAL` for the `@ResolveField()` methods |
 | Others | `Class.method` | `INTERNAL` |
 

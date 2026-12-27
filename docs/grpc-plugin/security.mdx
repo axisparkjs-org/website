@@ -1,0 +1,72 @@
+---
+sidebar_position: 6
+---
+
+# Security
+
+## Authentication
+
+The [Security Plugin](../security-plugin/installation.mdx) works with the gRPC calls like with any other transport. An authenticator limited to the gRPC transport reads the credentials from the metadata of the `GrpcContext`:
+
+```ts title="grpc-bearer-authenticator.ts"
+import { Injectable } from '@axisparkjs/di';
+import { ExecutionContext, ExecutionTransport } from '@axisparkjs/engine';
+import { GrpcContext } from '@axisparkjs/grpc';
+import { Authenticator } from '@axisparkjs/security';
+import { TokenService } from './token-service';
+
+@Injectable()
+export class GrpcBearerAuthenticator extends Authenticator {
+    static override readonly transports = [ExecutionTransport.Grpc];
+
+    constructor(private readonly tokenService: TokenService) {
+        super();
+    }
+
+    async authenticate(context: ExecutionContext) {
+        const authorization = (context as GrpcContext).metadata.get('authorization')[0];
+        if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) return undefined;
+
+        return this.tokenService.verify(authorization.slice('Bearer '.length));
+    }
+}
+```
+
+A secured call without valid credentials is answered with `UNAUTHENTICATED`, and a denied one with `PERMISSION_DENIED`.
+
+## Guards limited to gRPC
+
+A guard with `transport: ExecutionTransport.Grpc` only runs for the gRPC calls. Set `global: false` and apply it with `@Use()` to protect some services only:
+
+```ts
+import { Check, Context, ExecutionTransport, Guard } from '@axisparkjs/engine';
+import { GrpcContext, GrpcUnauthenticatedError } from '@axisparkjs/grpc';
+
+@Guard({ transport: ExecutionTransport.Grpc, global: false })
+export class GrpcTokenGuard {
+    @Check()
+    check(@Context() context: GrpcContext) {
+        if (context.metadata.get('x-token')[0] !== process.env.SERVICE_TOKEN) throw new GrpcUnauthenticatedError('Invalid token');
+    }
+}
+```
+
+## TLS
+
+Serve the calls over TLS with `credentials`. The paths are relative to the `basePath` of the application:
+
+```ts
+app.use(
+    GrpcPlugin,
+    GrpcPluginOptionsFactory.create({
+        protos: [{ file: 'protos/users/v1/users.proto' }],
+        credentials: {
+            type: 'tls',
+            certChain: 'certs/server.crt',
+            privateKey: 'certs/server.key',
+            rootCerts: 'certs/ca.crt',
+            checkClientCertificate: true // mutual TLS
+        }
+    })
+);
+```
