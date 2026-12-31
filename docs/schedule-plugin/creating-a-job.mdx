@@ -4,14 +4,14 @@ sidebar_position: 3
 
 # Creating a Job
 
-In the Schedule Plugin, you can create jobs by 2 different ways. The first way is via decorators (`@Cron`, `@Interval`, `@Date`, `@Timeout`), and the other way is dynamically vía `SchedulerService`. Below are examples of both methods.
+In the Schedule Plugin, you can create jobs by 2 different ways. The first way is via decorators (`@Cron`, `@Interval`, `@DateSchedule`, `@Timeout`), and the other way is dynamically vía `SchedulerService`. Below are examples of both methods.
 
 ## Decorator-based Job Creation
 
 First, if you are going to use decorators, you will need to decorate your class with the `@Scheduler()` decorator. This decorator is used to mark a class as a scheduler, allowing it to contain job methods that can be scheduled and executed by the Schedule Plugin.
 
 ```ts title="scheduler-example.ts"
-import { Scheduler, Cron, Interval, Date, Timeout } from '@axisparkjs/schedule';
+import { Scheduler, Cron, Interval, DateSchedule, Timeout } from '@axisparkjs/schedule';
 
 @Scheduler()
 export class SchedulerExample {
@@ -25,7 +25,7 @@ export class SchedulerExample {
     handleIntervalJob() {...}
 
     /** Creates a date job that runs at a specific date and time */
-    @Date(new Date('2023-01-01T00:00:00Z'))
+    @DateSchedule(new Date('2030-01-01T00:00:00Z'))
     handleDateJob() {...}
 
     /** Creates a timeout job that runs after 5 seconds from start */
@@ -39,6 +39,8 @@ export class SchedulerExample {
 > The `name` option allows you to specify a unique name for the job, which can be useful for identifying and managing jobs. The `disabled` option allows you to disable a job, preventing it from being executed until it is enabled again.
 
 > When no name is provided for a job, the Schedule Plugin will automatically generate a unique name for the job based on the method name and the class name. This ensures that each job has a unique identifier, even if you don't explicitly provide a name. Example: `schedulerexample.handlecronjob` will be the generated name for the `handleCronJob` method in the `SchedulerExample` class.
+
+An invalid job, such as one with a wrong cron expression or with a repeated name, is logged as an error and skipped, so it does not prevent the other jobs from running.
 
 ## Dynamic Job Creation
 
@@ -73,7 +75,7 @@ export class DynamicJobExample {
     /** Creates a date job that runs at a specific date and time */
     createDateJob() {
         this.schedulerService.startJob(
-            new DateJobDefinition('specificDateJob', new Date('2023-01-01T00:00:00Z'), async () => {
+            new DateJobDefinition('specificDateJob', new Date('2030-01-01T00:00:00Z'), async () => {
                 ...job logic here...
             })
         );
