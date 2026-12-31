@@ -1,0 +1,8 @@
+{
+    "label": "AsyncApi Plugin",
+    "position": 8.5,
+    "link": {
+        "type": "generated-index",
+        "description": "The AsyncAPI plugin generates an AsyncAPI 3.0 document from the WebSocket handlers of the application, with the same schema classes as the OpenAPI plugin."
+    }
+}
