@@ -66,4 +66,4 @@ export class HttpBearerAuthenticator extends Authenticator {
 
 Both default to all transports. An authenticator is skipped unless its list contains the current transport or `ExecutionTransport.All`.
 
-Keep the middleware-level list enabled for every transport that has protected handlers. The authentication engine sets the `securedMethod` flag used by both guards. Disabling the middleware for a transport also skips this metadata check, so the guards will not enforce `@Secured()` on that transport.
+Keep the middleware-level list enabled for every transport that has protected handlers. The guards enforce `@Secured()` on every transport, so on an excluded one the authenticators do not run and every call to a secured handler is rejected.
