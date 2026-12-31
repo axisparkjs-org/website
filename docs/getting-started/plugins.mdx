@@ -62,8 +62,17 @@ AxiSparkFactory.create({ pluginLifecycle: 'sequential' });
 
 When a lifecycle method of a plugin throws, the error is logged with the `fatal` level and the plugin moves to the `Error` state (`PluginLifecycle.Error`). The application keeps going:
 
-- A plugin in the `Error` state is skipped in the next lifecycle methods (`onStart` and `onStop`), and the rest of the plugins run theirs.
-- A plugin whose **required** dependency is in the `Error` state is skipped too: its `onRegister` or `onStart` is not called, and it moves to the `Error` state with a `PluginDependencyFailedError`. The plugins with an **optional** dependency on the failed plugin still run.
+- A plugin in the `Error` state does not run `onStart`, and the rest of the plugins run theirs.
+- `onStop` is also called in a plugin whose `onRegister` or `onStart` failed, so it can release what it opened before the error. The plugin stays in the `Error` state with its original error, and an error in this `onStop` is only logged.
+- A plugin whose **required** dependency is in the `Error` state is skipped too: its `onRegister` or `onStart` is not called, and it moves to the `Error` state with a `PluginDependencyFailedError`. When its `onRegister` was not called, `onStop` is not called either. The plugins with an **optional** dependency on the failed plugin still run.
+
+Because `onStop` can run after a partial start, do not expect that every property is assigned in it:
+
+```ts
+async onStop() {
+    await this.connection?.close();
+}
+```
 
 You can check the state of a plugin with `getState()` and the error with `getStateError()`.
 
