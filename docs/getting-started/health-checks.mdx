@@ -69,7 +69,7 @@ All checks run in parallel, so a slow check does not delay the others and the he
 
 ### Caching the results
 
-By default, every request to the health endpoints runs every check, so frequent probes, such as the liveness and readiness probes of Kubernetes, hit the databases and brokers continuously. Concurrent health requests always share the checks that are running, and you can reuse the results for a time with `cacheTtl`, for every check in the application config, or per check:
+By default, every request to `/health` and `/health/readiness` runs every check, so frequent probes, such as the readiness probe of Kubernetes, hit the databases and brokers continuously. Concurrent health requests always share the checks that are running, and you can reuse the results for a time with `cacheTtl`, for every check in the application config, or per check:
 
 ```ts title="app.ts"
 AxiSparkFactory.create({ healthChecks: { cacheTtl: 5000 } });
@@ -171,7 +171,7 @@ The following endpoints are registered under the plugin `basePath`:
 | Endpoint | Status code | Response |
 | --- | --- | --- |
 | `GET /health` | `200` when the application is healthy, `503` otherwise. | Application status and every item returned by `checkAll()`. |
-| `GET /health/liveness` | Always `200`. | Application status. |
+| `GET /health/liveness` | Always `200`. | Always `healthy`. It does not run any check. |
 | `GET /health/readiness` | `200` when the application is healthy, `503` otherwise. | `healthy` status, or an error listing the components that are not healthy, excluding non-critical checks. |
 
 ### Example Responses
@@ -226,6 +226,23 @@ The following endpoints are registered under the plugin `basePath`:
 }
 ```
 
-> Use `/health/liveness` to check that the process is running and `/health/readiness` to decide whether the application can receive traffic.
+### Which Endpoint to Use
+
+- **Liveness and startup probes**: `/health/liveness`. It only tells that the process can answer, so a database that is slow or down does not make the orchestrator restart a process that works.
+- **Readiness probe**: `/health/readiness`. While a critical check fails, the orchestrator stops sending requests to the instance, without restarting it.
+- **Monitoring and debugging**: `/health`, with the status of every plugin and check.
+
+```yaml title="deployment.yaml"
+livenessProbe:
+    httpGet:
+        path: /api/health/liveness
+        port: 3000
+readinessProbe:
+    httpGet:
+        path: /api/health/readiness
+        port: 3000
+    # Longer than the highest timeout of the checks, 5 seconds by default.
+    timeoutSeconds: 6
+```
 
 The [gRPC Plugin](../grpc-plugin/health-and-reflection.mdx) serves the health of the application with the standard `grpc.health.v1.Health` service.
