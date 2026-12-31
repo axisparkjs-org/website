@@ -197,8 +197,41 @@ export interface ValidatorOptions {
 :::warning Runtime type limitations
 TypeScript does not preserve interfaces, generic types, union types or type literals at runtime, so they cannot be used as inferred schemas. Primitive types (`string`, `number`, ...), `Object`, `Array` and `Date` are not supported either. Using `ValidateSchema()` on such a parameter throws a `PipeStepError` explaining that schema validation requires a class-typed parameter.
 
-The incoming value is converted to an instance of the declared class without running its constructor, and nested objects are not converted. To validate nested objects with `@ValidateNested()`, they must already be instances of their own classes.
+The incoming value is converted to an instance of the declared class without running its constructor.
 :::
+
+### Nested objects
+
+The nested objects of the properties decorated with `@ValidateNested()` are converted to their class and validated, at any depth. The class of a single object is inferred from the type of the property. TypeScript does not keep the class of the items of an array, so declare it with `@NestedSchema()`:
+
+```ts
+import { IsInt, IsString, Min, ValidateNested } from 'class-validator';
+import { NestedSchema } from '@axisparkjs/engine';
+
+class AddressDto {
+    @IsString()
+    city!: string;
+}
+
+class OrderLineDto {
+    @IsInt()
+    @Min(1)
+    quantity!: number;
+}
+
+class CreateOrderDto {
+    @ValidateNested()
+    address!: AddressDto;
+
+    @ValidateNested()
+    @NestedSchema(() => OrderLineDto)
+    lines!: OrderLineDto[];
+}
+```
+
+The errors have the full path of the property, such as `address.city` or `lines.0.quantity`.
+
+Use `@NestedSchema()` also for a property whose type is a union, such as `AddressDto | null`, or whose class is declared later in the file. Without it, the objects are not converted, and `class-validator` rejects them with `an unknown value was passed to the validate function`.
 
 ## Creating Custom Pipe-Steps
 
