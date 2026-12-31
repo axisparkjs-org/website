@@ -1,0 +1,95 @@
+---
+sidebar_position: 3
+---
+
+# Validation constraints
+
+The constraints that validate a request are also documented, so you declare them once. The plugin reads the [pipes](../engine-system/pipes.mdx) of the parameters and the `class-validator` decorators of the bodies validated with `ValidateSchema`, and adds them to the document. Nothing changes at runtime.
+
+## Parameters
+
+The pipe steps of a path, query, header or cookie parameter set its schema.
+
+```ts title="todo-controller.ts"
+@Get('search')
+searchTodos(
+    @Query('limit') @Pipe(Default(10), ParseInt(), Range(1, 100)) limit: number,
+    @Query('status') @Pipe(ParseEnum(TodoStatus)) status: TodoStatus,
+    @Query('ids') @Pipe(Default([]), ParseArray({ items: ParseInt(), maxItems: 20 })) ids: number[]
+) {}
+```
+
+```yaml title="openapi.yaml"
+parameters:
+  - name: limit
+    in: query
+    schema: { type: integer, default: 10, minimum: 1, maximum: 100 }
+  - name: status
+    in: query
+    schema: { type: string, enum: [open, closed] }
+    required: true
+  - name: ids
+    in: query
+    schema: { type: array, default: [], items: { type: integer }, maxItems: 20 }
+```
+
+| Pipe step | Schema |
+| --- | --- |
+| `ParseInt` | `type: integer` |
+| `ParseFloat` | `type: number` |
+| `ParseBoolean` | `type: boolean` |
+| `ParseDate` | `type: string`, `format: date-time` (`date` with `dateOnly`) |
+| `ParseUuid` | `type: string`, `format: uuid` |
+| `ParseEnum` | `enum` with the values, and their type |
+| `ParseArray` | `type: array`, `items` from the `items` step, `minItems`, `maxItems`, `uniqueItems` |
+| `Min`, `Max`, `Range` | `minimum`, `maximum` |
+| `MinLength`, `MaxLength`, `NotEmpty` | `minLength`, `maxLength` (`NotEmpty` is `minLength: 1`) |
+| `Regex` | `pattern` |
+| `Default` | `default` |
+
+The steps without an equivalent, such as `Trim`, `LowerCase` or your own steps, are ignored.
+
+A parameter is required when a step that rejects a missing value (`ParseInt`, `ParseEnum`, `ParseUuid`, `NotEmpty`...) runs before `Optional` or `Default`. Path parameters are always required.
+
+## Request bodies
+
+`ValidateSchema` validates a body with the `class-validator` decorators of its class. The same decorators set the properties of the schema, and a body validated with `ValidateSchema` is marked as required.
+
+```ts title="create-todo.ts"
+@OpenApiSchema()
+export class CreateTodo {
+    @OpenApiProperty({ type: 'string', description: 'The task to do' })
+    @IsString()
+    @MaxLength(100)
+    task: string;
+
+    @IsInt()
+    @Min(1)
+    @IsOptional()
+    priority?: number;
+}
+```
+
+```ts title="todo-controller.ts"
+@Post()
+addTodo(@Body() @Pipe(ValidateSchema()) todo: CreateTodo) {}
+```
+
+The schema of `CreateTodo` has `task` (`string`, `maxLength: 100`) and `priority` (`integer`, `minimum: 1`), and `task` is required: every validated property without `@IsOptional()` or `@ValidateIf()` is. The decorators with a JSON Schema equivalent are used:
+
+- Types: `IsString`, `IsNumber`, `IsInt`, `IsBoolean`, `IsArray`.
+- Formats: `IsDate`, `IsDateString`, `IsISO8601`, `IsEmail`, `IsUrl`, `IsUUID`, `IsIP`.
+- Values: `IsEnum`, `IsIn`.
+- Limits: `Min`, `Max`, `IsPositive`, `IsNegative`, `MinLength`, `MaxLength`, `Length`, `IsNotEmpty`, `Matches`, `ArrayMinSize`, `ArrayMaxSize`, `ArrayUnique`.
+
+The decorators with `{ each: true }` apply to the items of the array. The ones of a validation group are ignored, because the document does not know the group of a request.
+
+## Precedence
+
+The values written with `@OpenApiProperty` and the other `@OpenApi*` decorators win over the inferred ones, so you can still add a description or override a value. The exception is `integer`: it refines a documented `number`.
+
+To keep the document as it was before, disable the inference:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `inferConstraints` | `boolean` | `true` | Adds the constraints of the pipes and of the `class-validator` decorators to the document. |
