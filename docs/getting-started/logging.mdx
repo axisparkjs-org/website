@@ -215,7 +215,9 @@ The file transporters keep their file open while the application runs. `logger.f
 
 A transporter that fails, for example because its endpoint is down or the disk is full, never breaks the code that logs: `logger.info()`, `logger.error()` and the other level methods do not reject because of a transporter, and the other transporters still receive the entry.
 
-The failure is written to `process.stderr` at most once per transporter every minute, so it is visible without flooding the output. To handle it in another way, pass the `onError` option to the transporter:
+The failure is written to `process.stderr` at most once per transporter every minute, so it is visible without flooding the output. A response of the endpoint of `HttpTransport` or `WebhookTransport` without a 2xx status, such as a `401` or a `500`, is a failure too: its error is a `LogResponseError` with the `status`.
+
+To handle it in another way, pass the `onError` option to the transporter:
 
 ```ts
 new HttpTransport({
