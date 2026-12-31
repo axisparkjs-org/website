@@ -42,3 +42,5 @@ A Date Job is a job that is scheduled to run at a specific date and time. You ca
 ## Timeout Job
 
 A Timeout Job is a job that is scheduled to run after a specified delay. You can specify the delay duration in milliseconds, and the job will be executed once after the specified delay.
+
+The delay starts when the job is started: when the application runs, after every plugin is registered, or when you call `startJob()` if the job is `disabled`. When the job is stopped before it runs and started again, the whole delay is counted again. A job that has already run does not run again: `startJob()` logs a warning, unless you change its delay with `updateTimeout()` before.
