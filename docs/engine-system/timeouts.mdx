@@ -18,6 +18,8 @@ So `@NoTimeout()` on a method disables a `@Timeout()` of its class and the defau
 
 The time of `@Timeout(time)` must be a number of milliseconds greater than `0`. `@Timeout(0)` or a negative time throws an error when the decorator is applied, so the mistake is visible at startup. Use `@NoTimeout()` to disable the timeout.
 
+The longest time is `2147483647` ms (about 24.8 days), the limit of the timers of Node.js. A longer time, or `Infinity`, throws an `InvalidTimeoutError`: use `@NoTimeout()` instead. The default timeout of the transports has the same rules, and a plugin with an invalid one fails to start.
+
 The engine also provides a default timeout for all transports (5000ms) in case you enable the timeout feature but do not specify a timeout for a specific transport or step.
 
 > Important, the `@Timeout()` and `@NoTimeout()` decorators will only work if the transport has enabled the timeout feature. The WebSocket, MCP, gRPC and GraphQL plugins always handle the `@Timeout()` of their handlers, even without a default timeout.
