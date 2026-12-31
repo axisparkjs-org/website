@@ -120,15 +120,19 @@ Here are the built-in formatters available in AxiSpark.js. In total are 5 built-
     </tbody>
 </table>
 
+The metadata is always written, also when `JSON.stringify` does not accept it: a circular reference is written as `[Circular]`, a `BigInt` as text, and a property whose getter or `toJSON()` throws as `[Error: <message>]`. The very large or deep objects with one of these values are cut with `[Truncated]`.
+
 ### Create your own formatter
 
 In order to create your own custom formatter, you can extend the `LogFormatter` class and implement the `format` method. The `format` method takes a log message object as input and returns a formatted string. Here's an example of how to create a custom formatter that outputs log messages in a specific format:
 
 ```ts title="custom-formatter.ts"
-import { LogEntry, LogFormatter } from '@axisparkjs/logger';
+import { LogEntry, LogFormatter, LogSerializer } from '@axisparkjs/logger';
 
 export class CustomFormatter implements LogFormatter {
     format(entry: LogEntry): string {
+        // Accepts any metadata, as the built-in formatters do.
+        const metadata = LogSerializer.serialize(entry.metadata);
         ...
 
         return `Custom formatted message`;
