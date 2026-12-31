@@ -44,11 +44,11 @@ const second = new EmailAddress('ada@example.com');
 first.equals(second); // true
 ```
 
-The base constructor calls `validate` before storing the value. `equals` compares the wrapped values by their JSON serialization.
+The base constructor calls `validate` before storing the value. `equals` returns true only when both value objects have the same concrete class and their wrapped values have the same JSON serialization, so an `EmailAddress` is never equal to a value object of another class.
 
 ## Identifiers and entities
 
-Use `Identifier<T>` to give an identifier its own domain type. It inherits value-object validation and equality, and implements `toString()` by converting its value to a string:
+Use `Identifier<T>` to give an identifier its own domain type. It inherits value-object validation and equality, so a `CustomerId` is not equal to an `OrderId` with the same value, and implements `toString()` by converting its value to a string:
 
 ```ts
 import { Identifier } from '@axisparkjs/ddd';
