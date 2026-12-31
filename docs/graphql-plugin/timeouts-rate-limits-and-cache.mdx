@@ -67,4 +67,21 @@ export class ProductResolver {
 }
 ```
 
-The key does not include the user. Do not cache the fields whose value depends on the client, or give them a `key` that includes it. `cacheOptions.ttl` is the default time to live, and `cacheOptions.store` the store of the values (`MemoryStore()` by default).
+The key does not include the user, so the operations with credentials are not cached without a custom `key`: the ones with an `Authorization` or `Cookie` header, and the ones of a WebSocket connection with `connectionParams`. If your application identifies the users in another way, such as another header, give a `key` to the fields whose value depends on the user.
+
+To cache them per user, give the field a `key` with the user and the arguments that change its value. Returning `undefined` does not cache the request:
+
+```ts
+import { Cache } from '@axisparkjs/engine';
+import { SecurityContext } from '@axisparkjs/security';
+
+@Cache({
+    ttl: 30_000,
+    key: (context) => {
+        const { data, args } = context as GraphQLContext & SecurityContext<{ id: string }>;
+        return data && JSON.stringify([data.id, args]);
+    }
+})
+```
+
+`cacheOptions.ttl` is the default time to live, and `cacheOptions.store` the store of the values (`MemoryStore()` by default).
