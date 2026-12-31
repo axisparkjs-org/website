@@ -97,6 +97,7 @@ To launch the stdio application, keep its own bootstrap file, such as `stdio.boo
 | `allowedHosts` | `string[]` | — | Host names accepted in the `Host` header. Set it to protect a local server against DNS rebinding attacks. |
 | `allowedOrigins` | `string[]` | — | Host names accepted in the `Origin` header. |
 | `timeout` | `number` | — | Default timeout in milliseconds for every tool, resource and prompt. |
+| `maskErrors` | `boolean` | `true` | Whether the message of the unexpected errors is replaced by `Internal server error`. See [Errors](./results#errors). |
 
 ## Try it with a client
 

@@ -83,6 +83,8 @@ profile(@McpParam('id') id: string) {
 
 Other errors are returned with the `InternalError` code (`-32603`), and validation and parsing errors of the pipes with `InvalidParams` (`-32602`). Unknown tools, resources and prompts are answered with `InvalidParams`.
 
+The message of the unexpected errors is replaced by `Internal server error`, so internal details do not reach the client or the context of the model, and the original error is logged with its stack. The errors created on purpose keep their message: `McpError`, the errors of the pipes and the security, and the errors with an HTTP status of the client (4xx), such as the `NotFoundError` of the HTTP Plugin. Throw an `McpError` when the model needs the message to recover, or set `maskErrors: false` in the options of the plugin to send every message.
+
 Timeouts work as in the other transports. Set a default with the `timeout` option of the plugin, or a timeout per class or method with `@Timeout()`. A request that runs out of time returns the error `Request timed out after <time>ms`.
 
 ```ts
