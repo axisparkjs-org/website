@@ -38,19 +38,19 @@ AxiSpark.js comes with a set of built-in pipe-steps that you can use out of the 
         </tr>
         <tr>
             <td><code>MaxLength(maxLength: number)</code></td>
-            <td>Checks if the input string exceeds a specified maximum length.</td>
+            <td>Checks that a string, or an array, is not longer than <code>maxLength</code>.</td>
         </tr>
         <tr>
             <td><code>MinLength(minLength: number)</code></td>
-            <td>Checks if the input string meets a specified minimum length.</td>
+            <td>Checks that a string, or an array, is not shorter than <code>minLength</code>.</td>
         </tr>
         <tr>
             <td><code>Min(minValue: number)</code></td>
-            <td>Checks if the input string meets a specified minimum value.</td>
+            <td>Checks that a number is not less than <code>minValue</code>. See <a href="#missing-and-wrongly-typed-values">Missing and Wrongly Typed Values</a>.</td>
         </tr>
         <tr>
             <td><code>Max(maxValue: number)</code></td>
-            <td>Checks if the input string exceeds a specified maximum value.</td>
+            <td>Checks that a number is not greater than <code>maxValue</code>.</td>
         </tr>
         <tr>
             <td><code>NotEmpty()</code></td>
@@ -86,7 +86,7 @@ AxiSpark.js comes with a set of built-in pipe-steps that you can use out of the 
         </tr>
         <tr>
             <td><code>Range(min: number, max: number)</code></td>
-            <td>Checks if the input string is within a specified range.</td>
+            <td>Checks that a number is between <code>min</code> and <code>max</code>, both included.</td>
         </tr>
         <tr>
             <td><code>Regex(pattern: string)</code></td>
@@ -103,9 +103,23 @@ AxiSpark.js comes with a set of built-in pipe-steps that you can use out of the 
     </tbody>
 </table>
 
+## Missing and Wrongly Typed Values
+
+The validation pipe-steps reject the values that they can not check with a `PipeStepValidationError`, which is a `400` over HTTP:
+
+| Pipe-Step | Accepted values |
+| --- | --- |
+| `Min()`, `Max()` and `Range()` | Numbers, except `NaN`, and numeric strings such as `'5'`. |
+| `MinLength()` and `MaxLength()` | Strings and arrays. |
+| `Regex()` | Strings, numbers and booleans. |
+
+A missing value (`undefined` or `null`) is always rejected, unless `Optional()` or `Default()` are before them.
+
+The numeric strings are compared as numbers, but they are not converted: with `@Pipe(Min(1))`, the handler receives `'5'`. Put `ParseInt()` or `ParseFloat()` first to receive a number.
+
 ## Optional Parameters
 
-The parsing pipe-steps fail when the parameter is missing: `@Query('page') @Pipe(ParseInt()) page: number` answers `400` for a request without `page`. Put `Default()` or `Optional()` before them to accept missing parameters:
+The parsing and validation pipe-steps fail when the parameter is missing: `@Query('page') @Pipe(ParseInt()) page: number` answers `400` for a request without `page`. Put `Default()` or `Optional()` before them to accept missing parameters:
 
 ```ts
 import { Default, Optional, ParseDate, ParseEnum, ParseInt, ParseUuid, Pipe } from '@axisparkjs/engine';
