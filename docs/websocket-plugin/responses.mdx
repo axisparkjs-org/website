@@ -44,6 +44,16 @@ sendMessage(@WsData() data: { text: string }) {
 
 If no acknowledgment callback was provided by the client, result processing has no callback to invoke. Returning `undefined` or `null` does not send a success acknowledgment.
 
+## Unexpected errors
+
+The `WebSocketError`s thrown by the handlers are acknowledged with their message. So are the errors of the pipes and the security, and the errors with an HTTP status of the client (4xx), such as the `NotFoundError` of the HTTP Plugin. Any other error is unexpected: it is logged with its stack, and the client receives a generic message:
+
+```json
+{ "error": "Internal server error", "status": 1, "description": "Event 'message'" }
+```
+
+Set `maskErrors: false` in the options of the plugin to send the original message, for example in development.
+
 ## Timeouts
 
 A WebSocket event can have a timeout, as an HTTP route. When the event takes longer than its time, the client receives an error through the acknowledgment with the status `408`:

@@ -240,6 +240,10 @@ export interface HttpPluginOptions extends PluginOptions {
      * Whether to log all errors.
      */
     logErrors?: boolean;
+    /**
+     * Whether the message of the unexpected errors is replaced by `Internal server error` in the responses. Defaults to true.
+     */
+    maskErrors?: boolean;
 }
 ```
 

@@ -293,6 +293,6 @@ Over HTTP, the global error filter returns parsing and validation errors as `400
 }
 ```
 
-Any other `PipeStepError` signals a misconfiguration rather than invalid input (for example, `ValidateSchema()` on a parameter that is not typed with a class), so it is returned as `500 Internal Server Error`.
+Any other `PipeStepError` signals a misconfiguration rather than invalid input (for example, `ValidateSchema()` on a parameter that is not typed with a class), so it is logged and returned as `500 Internal Server Error`, without its message while `maskErrors` is enabled.
 
 > `NotEmpty()` and `Trim()` are applied to the class, so they will be applied to all parameters of any method of the class. `MaxLength(10)` is applied to the method, so it will be applied to all parameters of the method. `LowerCase()` is applied to the parameter, so it will only be applied to that specific parameter.

@@ -98,6 +98,14 @@ export class UserController {
 
 > You can handle these errors in a global error filter or in a specific controller error filter. The Http Plugin provides a default error filter that handles these errors and sends appropriate responses to the client. You can also create your own custom error filters to handle errors in a specific way.
 
+Any other error is unexpected, so the default filter answers `500` with the message `Internal server error`, and the HTTP logger logs the original error with its stack, unless `logErrors` is disabled:
+
+```json
+{ "error": "Internal server error", "status": 500 }
+```
+
+In this way, internal details such as SQL sentences, file paths or hosts do not reach the clients. Set `maskErrors: false` in the options of the plugin to send the original message, for example in development.
+
 ## Custom Response Handling
 
 Instead of returning a value from a controller method, you can return an `HttpResult` object. This allows you to have more control over the response, including setting custom headers, status codes, and response bodies. The `HttpResults` class provides a fluent API for building responses. You can build them manually or use the static methods provided by the `HttpResults` class to create common response types.
@@ -178,7 +186,7 @@ export class UserController {
 
 `HttpResults.File(filePath, contentType?)` sends a file, and `HttpResults.Download(filePath, filename, contentType?)` sends it as an attachment with the given name. Both results behave in the same way with the Express and the Fastify adapters:
 
-- The path must be **absolute**. Build it from the folder of your code, for example with `path.join(__dirname, 'reports', 'summary.pdf')`. A relative path throws an error, which is answered with `500` and a message that explains it, because each adapter would resolve it against a different folder.
+- The path must be **absolute**. Build it from the folder of your code, for example with `path.join(__dirname, 'reports', 'summary.pdf')`. A relative path throws an error, which is answered with `500` and logged with a message that explains it, because each adapter would resolve it against a different folder.
 - The `Content-Type` is taken from the extension of the file, unless the result sets it.
 - A missing file is answered with `404` in the JSON format of the framework: `{ "error": "File not found", "status": 404 }`.
 - Files inside folders that start with a dot, such as `.cache`, are sent too. Do not build the path from user data without checking it.
