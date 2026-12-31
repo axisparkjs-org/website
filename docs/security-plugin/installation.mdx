@@ -53,7 +53,7 @@ The plugin accepts an optional `authenticator` configuration:
 
 Each authenticator class also has a static `transports` property. The base class defaults it to all transports, and a subclass can narrow it. The middleware-level `transports` setting and each class-level transport declaration are both checked before the authenticator runs.
 
-Include every protected transport in the middleware-level `transports` list. The authentication engine also discovers `@Secured()` metadata and sets the flag that the guards use to enforce security. If the authentication middleware is disabled for a transport, that discovery does not run on that transport, so its secured handlers will not be enforced by these guards.
+Include every transport with protected handlers in the middleware-level `transports` list. `@Secured()` is always enforced: on a transport that is not in the list the authenticators do not run, so the guards reject every call to its secured handlers with an `AuthenticationError`. The plugin logs a warning for each class with these handlers when it starts.
 
 With `strategy: 'all'`, every discovered injectable subclass can take part. This is useful when installed plugins contribute authenticators, but applications that need a fixed security configuration should use `selected`.
 
