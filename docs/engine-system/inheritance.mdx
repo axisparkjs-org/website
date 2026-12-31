@@ -1,0 +1,56 @@
+---
+sidebar_position: 8
+---
+
+# Inheritance
+
+A class that extends a decorated class inherits its decorated methods: routes, jobs, events, tools, steps and so on. Use it to share handlers between classes, for example the common routes of several controllers:
+
+```ts title="controllers.ts"
+import { Pipe, ParseInt, Use } from '@axisparkjs/engine';
+import { Body, Controller, Get, Path, Post, Query } from '@axisparkjs/http';
+
+abstract class CrudController {
+    @Get()
+    list(@Query('page') page: string) {}
+
+    @Get(':id')
+    find(@Path('id') @Pipe(ParseInt()) id: number) {}
+}
+
+@Controller('users')
+export class UserController extends CrudController {
+    // GET /users keeps the route of the parent class, with the parameters declared here
+    override list(@Query('role') role: string) {}
+
+    @Post()
+    create(@Body() user: unknown) {}
+}
+```
+
+`UserController` has the routes `GET /users`, `GET /users/:id` and `POST /users`. The inherited methods run on the instance of the subclass, with its dependencies.
+
+The decorators of a subclass never change its parent class or the other subclasses.
+
+## Overridden methods
+
+A method that overrides another one keeps the inherited decorators, until it uses a decorator of the same kind. Then its own decorator replaces the inherited one:
+
+| Decorator in the overriding method | Result |
+| --- | --- |
+| None | It keeps the decorators, the parameters and the pipes of the parent method. |
+| A route, a job, an event or another handler decorator | It replaces the ones of the parent method. |
+| `@Check()`, `@Handle()`, `@Before()`, `@After()` or `@Catch()` | It replaces the ones of the parent method, so the step runs once. |
+| `@Use()`, `@Timeout()`, `@RateLimit()` or `@Cache()` | It replaces the one of the parent method. |
+| Any parameter decorator, such as `@Body()` | The parameters of the parent method are not inherited, nor their pipes. Decorate every parameter that the method needs. |
+| `@Pipe()` in the method or in a parameter | It replaces the pipes of the parent method in the same place. The pipes of the method and the ones of its parameters are independent. |
+
+:::warning
+`@Use()` in an overriding method, or in a subclass, replaces the steps of the parent. Repeat the guards that the method still needs.
+:::
+
+## Decorators of the class
+
+- `@Pipe()` on a subclass is added after the pipes of its parent class.
+- `@Guard()`, `@Middleware()`, `@Interceptor()` and `@Filter()` on a subclass replace the configuration of the same decorator in its parent class.
+- `@Inject()` belongs to a constructor. A subclass without a constructor uses the one of its parent class, with its tokens. A subclass that declares a constructor has to decorate its own parameters.
