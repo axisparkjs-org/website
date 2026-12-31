@@ -65,4 +65,21 @@ export class ProductGrpcService {
 }
 ```
 
+The key does not include the user, so the calls with `authorization` or `cookie` metadata are not cached without a custom `key`. If your application identifies the users in another way, such as another metadata key or a client certificate, give a `key` to the methods whose response depends on the user.
+
+To cache them per user, give the method a `key` with the user and the arguments that change its value. Returning `undefined` does not cache the request:
+
+```ts
+import { Cache } from '@axisparkjs/engine';
+import { SecurityContext } from '@axisparkjs/security';
+
+@Cache({
+    ttl: 30_000,
+    key: (context) => {
+        const { data, request } = context as GrpcContext & SecurityContext<{ id: string }>;
+        return data && JSON.stringify([data.id, request]);
+    }
+})
+```
+
 `cacheOptions.ttl` is the default time to live, and `cacheOptions.store` the store of the responses (`MemoryStore()` by default).

@@ -85,8 +85,8 @@ The engine does not know how to build the key of a request. Each transport regis
 | HTTP | `cacheOptions` | `GET` and `HEAD`, without `Authorization` or `Cookie` headers unless the handler has a custom `key`. | Method, host, path, sorted query string and the headers of `@CacheVary()`. | `HttpCacheResolver`. See [HTTP caching](../http-plugin/caching). |
 | WebSocket | — | Not supported yet. | — | — |
 | MCP | — | Not supported yet. | — | — |
-| gRPC | `cacheOptions` | Unary methods. Streaming methods are never cached. | The request message, with its keys sorted and its binary fields in base64. | `GrpcCacheResolver`. See [gRPC cache](../grpc-plugin/timeouts-rate-limits-and-cache.mdx#cache). |
-| GraphQL | `cacheOptions` | Queries. Mutations and `@ResolveField()` methods only with a custom `key`; subscriptions never. | The arguments of the field, as JSON with sorted keys. | `GraphQLCacheResolver`. See [GraphQL cache](../graphql-plugin/timeouts-rate-limits-and-cache.mdx#cache). |
+| gRPC | `cacheOptions` | Unary methods, without `authorization` or `cookie` metadata unless the handler has a custom `key`. Streaming methods are never cached. | The request message, with its keys sorted and its binary fields in base64. | `GrpcCacheResolver`. See [gRPC cache](../grpc-plugin/timeouts-rate-limits-and-cache.mdx#cache). |
+| GraphQL | `cacheOptions` | Queries, without `Authorization` or `Cookie` headers nor `connectionParams` unless the handler has a custom `key`. Mutations and `@ResolveField()` methods only with a custom `key`; subscriptions never. | The arguments of the field, as JSON with sorted keys. | `GraphQLCacheResolver`. See [GraphQL cache](../graphql-plugin/timeouts-rate-limits-and-cache.mdx#cache). |
 
 The handlers of a transport without a resolver are never cached, even with `@Cache()`.
 
