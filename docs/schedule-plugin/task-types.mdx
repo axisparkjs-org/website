@@ -39,6 +39,8 @@ An Interval Job is a job that is scheduled to run at regular intervals. You can 
 
 A Date Job is a job that is scheduled to run at a specific date and time. You can specify the exact date and time when the job should be executed.
 
+When the date of `@DateSchedule` is in the past, for example because the application restarts after it, the job is registered but it does not run, and a warning with its name is logged. Creating a `DateJobDefinition` or calling `updateDate()` with a past date throws a `JobError`.
+
 ## Timeout Job
 
 A Timeout Job is a job that is scheduled to run after a specified delay. You can specify the delay duration in milliseconds, and the job will be executed once after the specified delay.
