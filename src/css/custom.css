@@ -196,6 +196,30 @@ body::before {
     backdrop-filter: var(--ax-glass-blur);
 }
 
+/* Search (@easyops-cn/docusaurus-search-local). The panel is solid: the results must be readable over the page. */
+[data-theme='dark'] {
+    --ifm-navbar-search-input-background-color: var(--ax-glass-bg);
+    --ifm-navbar-search-input-color: var(--ax-text);
+    --ifm-navbar-search-input-placeholder-color: var(--ax-text-muted);
+    --search-local-modal-background: var(--ax-night);
+    --search-local-modal-shadow: inset 0 0 0 1px var(--ax-glass-border), var(--ax-glass-shadow);
+    --search-local-hit-background: var(--ax-glass-bg);
+    --search-local-hit-color: var(--ax-text);
+    --search-local-hit-active-color: var(--ax-night-deep);
+    --search-local-highlight-color: var(--ax-gold);
+    --search-local-muted-color: var(--ax-text-muted);
+}
+
+.navbar__search-input {
+    border: 1px solid var(--ax-glass-border);
+}
+
+/* Matches in the page with all the results. */
+article mark {
+    background: none;
+    color: var(--ax-gold);
+}
+
 /* Docs layout ------------------------------------------------------------- */
 
 .theme-doc-sidebar-container {

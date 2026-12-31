@@ -128,7 +128,20 @@ const config: Config = {
         'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap'
     ],
 
-    themes: ['@docusaurus/theme-mermaid'],
+    themes: [
+        '@docusaurus/theme-mermaid',
+        [
+            '@easyops-cn/docusaurus-search-local',
+            {
+                // Only the guides and the API reference of the latest release (/docs and /api) are indexed: the other
+                // versions are served under /docs/<version> and /api/<version>. src/theme/SearchBar makes their pages
+                // search in the latest release too.
+                docsRouteBasePath: ['docs', 'api'],
+                ignoreFiles: [/^(docs|api)\/(next|\d+\.\d+)(\/|$)/],
+                indexBlog: false
+            }
+        ]
+    ],
     markdown: {
         mermaid: true
     }

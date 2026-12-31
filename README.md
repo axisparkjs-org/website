@@ -43,6 +43,12 @@ The site keeps the documentation of every minor version of AxiSpark.js. The vers
 - **To fix the documentation of a released version**, edit its folder in `versioned_docs/` (and in `docs/` if *Next* has the same problem).
 - **Links:** between guides, use relative links to the files (`[Versioning](./versioning.mdx)`), so each version links to its own pages. To link to the API reference, use `<ApiLink to="@axisparkjs/ddd/">` (`src/components/ApiLink.tsx`), which points to the API of the same version.
 
+## Search
+
+The search of the navbar uses [`@easyops-cn/docusaurus-search-local`](https://github.com/easyops-cn/docusaurus-search-local): `npm run build` generates the index (`build/search-index.json`) and the browser searches in it, without any external service. It covers the guides and the API reference of the latest release, also when the reader is on a page of another version.
+
+The index is not available with `npm start`. To try the search, run `npm run build` and `npm run serve`.
+
 ## Pipelines
 
 - **CI** (`ci.yml`): runs on pull requests to `feature/**`, `release/**` and `main`, and on pushes to `main`. It checks out `axisparkjs-org/axispark` (`main`), builds it, generates the API reference with TypeDoc and builds the site, so broken links or TSDoc problems fail the check. On pushes to `main`, when the check passes, it runs the CD.
