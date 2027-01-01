@@ -1,0 +1,171 @@
+---
+sidebar_position: 5
+---
+
+import ApiLink from '@site/src/components/ApiLink';
+
+# Migrations
+
+Migrations change the schema of the database, and its data, in versioned steps that run once in each environment. Use them instead of `synchronize: true` in production.
+
+A migration is a class decorated with `@Migration()`. The Data plugin runs it with the `MigrationExecutor` of TypeORM, which records it in the same `migrations` table as the TypeORM CLI, and adds what TypeORM lacks:
+
+- **Discovery by decorator.** The scanner finds the migrations, without globs, so they also work when the application is bundled.
+- **Dependency injection.** The migrations are built by the container, so they can inject repositories and services.
+- **Transactions.** Repositories and `@Transactional` methods called from a migration join its transaction.
+- **Lock.** Two instances that start at the same time never run the same migration twice.
+
+## Write a migration
+
+Create the file with the CLI, or by hand:
+
+```bash
+npx axispark migration:create create-customers
+```
+
+It writes `src/migrations/<timestamp>-create-customers.migration.ts`. Implement `up`, and `down` to revert it:
+
+```ts title="src/migrations/1798761600000-create-customers.migration.ts"
+import { DataMigration, Migration } from '@axisparkjs/data';
+import { QueryRunner, Table } from 'typeorm';
+import { CustomerRepository } from '../repositories/customer.repository';
+
+@Migration({ name: 'create-customers', timestamp: 1798761600000 })
+export class CreateCustomersMigration implements DataMigration {
+    constructor(private readonly customers: CustomerRepository) {}
+
+    async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.createTable(
+            new Table({
+                name: 'customer',
+                columns: [
+                    { name: 'id', type: 'integer', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+                    { name: 'email', type: 'varchar', isUnique: true }
+                ]
+            })
+        );
+        // Joins the transaction of the migration: if up fails, the table and the row are rolled back.
+        await this.customers.save({ email: 'admin@example.com' });
+    }
+
+    async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.dropTable('customer');
+    }
+}
+```
+
+The migrations are run in the order of their timestamp. `down` is optional: reverting a migration without it fails with `IrreversibleMigrationError`.
+
+### Options
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `name` | `string` | — | Stable identifier of the migration. The class name is not used, because a minifier can change it and the migration would run again. |
+| `timestamp` | `number` | — | Milliseconds since the epoch, with 13 digits, as TypeORM requires. It sets the order. An invalid value throws `InvalidMigrationError` when the class is decorated. |
+| `dataSource` | `string` | the only data source | Name of the data source. Required when more than one data source is configured, as in `@Transactional`. |
+| `transaction` | `boolean` | the transaction mode | `false` runs the migration without a transaction, for statements such as `CREATE INDEX CONCURRENTLY`. |
+
+The migrations table stores `` `${name}${timestamp}` ``, for example `create-customers1798761600000`, which is the format TypeORM expects. Do not change the name or the timestamp of a migration that has already run. TypeORM does not store checksums, so editing an executed migration is not detected either.
+
+## Plugin options
+
+The `migrations` options of the plugin choose what happens at startup, the transaction mode and the lock:
+
+```ts title="app.ts"
+app.use(
+    DataPlugin,
+    DataPluginOptionsFactory.create({
+        dataSources: [/* ... */],
+        migrations: {
+            onStart: 'verify',
+            transaction: 'each',
+            lock: { enabled: true, timeout: 60_000 }
+        }
+    })
+);
+```
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `onStart` | `'none' \| 'verify' \| 'run'` | `'none'` | What to do with the pending migrations when the plugin is registered. See [Startup policy](#startup-policy). |
+| `transaction` | `'all' \| 'each' \| 'none'` | `'each'` | One transaction for all the pending migrations, one for each, or none. Without it, the `migrationsTransactionMode` of the data source is used. |
+| `lock.enabled` | `boolean` | `true` | Whether the [lock](#lock) is used. |
+| `lock.timeout` | `number` | `60000` | Milliseconds to wait for the lock before failing with `MigrationLockTimeoutError`. |
+| `lock.ttl` | `number` | `30000` | MongoDB only: milliseconds the lock lives without being refreshed, so it is released if the process that holds it dies. |
+
+In `'all'` mode, TypeORM fails if a pending migration sets its own `transaction` option. Use `'each'` to mix migrations with and without a transaction.
+
+### Startup policy
+
+The migrations are registered after the repositories, so they can inject them, and before the application serves requests.
+
+- `'none'` does nothing: run the migrations with the [CLI](#cli) or the [`MigrationRunner`](#migrationrunner). It keeps the behavior of the previous versions.
+- `'verify'` makes the plugin fail with `PendingMigrationsError`, which lists the pending migrations. The plugin is left in the error state, it logs the error as fatal, and the plugins that depend on it do not start. Recommended in production when the deployment pipeline runs the migrations.
+- `'run'` runs the pending migrations, inside the lock.
+
+The `AXISPARK_DATA_MIGRATIONS_ON_START` environment variable overrides `onStart`. The CLI sets it to `none`, so initializing the application never migrates before a `revert` or a `status`.
+
+### Warnings
+
+The plugin logs a warning when:
+
+- A data source with migrations has `synchronize: true`: the changes of both can conflict.
+- A data source has `migrationsRun: true`: TypeORM would run its migrations inside `initialize()`, before the decorated ones are added and without the lock. Use `onStart: 'run'` instead.
+- A MongoDB data source has decorated migrations and the transaction mode is enabled: MongoDB migrations run without a transaction.
+
+## Lock
+
+While the migrations of a data source run, the plugin holds a lock in the database, so another instance waits for it and then finds nothing pending:
+
+| Driver | Mechanism |
+| --- | --- |
+| PostgreSQL, CockroachDB | `pg_try_advisory_lock` |
+| MySQL, MariaDB | `GET_LOCK('axispark_migrations', timeout)` |
+| SQL Server | `sp_getapplock` |
+| Oracle | `DBMS_LOCK.REQUEST` |
+| MongoDB | A document with a fixed `_id` in the `migrations_lock` collection, with a TTL index, refreshed while the migrations run. |
+| SQLite (`better-sqlite3`, `sqljs`…) | No lock: the database is a single file. |
+
+Other drivers run the migrations without a lock and log a warning.
+
+:::warning
+The lock is held on its own connection while TypeORM migrates on another one, so the connection pool of the data source needs at least two connections.
+:::
+
+## CLI
+
+The [CLI](../getting-started/cli.mdx#migrations) loads the module that creates the application, initializes it without migrating, runs the command and stops it:
+
+```bash
+npx axispark migration:create create-customers   # writes src/migrations/<timestamp>-create-customers.migration.ts
+npx axispark migration:run                       # runs the pending migrations
+npx axispark migration:revert --steps 1          # reverts the last migration
+npx axispark migration:status                    # lists the migrations
+```
+
+## `MigrationRunner`
+
+The <ApiLink to="@axisparkjs/data/classes/MigrationRunner">`MigrationRunner`</ApiLink> service does the same from code, for example in a deployment script:
+
+```ts title="migrate.ts"
+import { MigrationRunner } from '@axisparkjs/data';
+import { app } from './app';
+
+await app.init();
+try {
+    const runner = await app.get(MigrationRunner);
+    const executed = await runner.run();
+    console.log(executed.map((migration) => migration.name));
+} finally {
+    await app.destroy();
+}
+```
+
+| Method | Description |
+| --- | --- |
+| `run(dataSource?)` | Runs the pending migrations, inside the lock. Without a data source, it runs those of every data source that has migrations. Resolves with the executed migrations. |
+| `revert(dataSource?, steps = 1)` | Reverts the last executed migrations, the newest first, inside the lock. The data source is required when more than one is configured. |
+| `status(dataSource?)` | Lists the migrations and whether they have been executed, including the executed ones that are no longer in the code. |
+| `pending(dataSource?)` | Lists the migrations that have not been executed. |
+
+The runner also handles the migrations in the `migrations` option of the data source, so both kinds can be mixed.

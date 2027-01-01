@@ -152,3 +152,7 @@ Data source 'PRIMARY' uses MongoDB: transactional methods run without a transact
 ```
 
 Every write is persisted as soon as it is made, and nothing is rolled back if the method throws.
+
+## Migrations
+
+The repositories and `@Transactional` methods called from a [migration](./migrations.mdx) join the transaction of the migration, as if the migration were a transactional method of its data source.
