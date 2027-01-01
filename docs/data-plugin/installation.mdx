@@ -95,7 +95,7 @@ Include each entity in the `entities` array for its data source. The repository 
 
 All source options are passed to TypeORM's `DataSource` constructor. This includes TypeORM settings such as logging, migrations, naming strategies, and driver-specific options; see [DataSource options](https://typeorm.io/docs/data-source/data-source-options/).
 
-> Use `synchronize: true` only when appropriate for local development. In production, manage schema changes with TypeORM migrations.
+> Use `synchronize: true` only when appropriate for local development. In production, manage schema changes with [migrations](./migrations.mdx).
 
 ### MongoDB connection
 
@@ -130,4 +130,4 @@ The plugin registers a [health check](../getting-started/health-checks#built-in-
 
 ## Next steps
 
-See [Repositories](./repositories) to define and inject repositories, and [Derived queries](./derived-queries) for the method-name format, operators, ordering, and pagination.
+See [Repositories](./repositories) to define and inject repositories, [Derived queries](./derived-queries) for the method-name format, operators, ordering, and pagination, and [Migrations](./migrations.mdx) to change the schema of the database.

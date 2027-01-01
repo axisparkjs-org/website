@@ -4,7 +4,7 @@ sidebar_position: 7
 
 # CLI
 
-The AxiSpark CLI scaffolds new AxiSpark.js projects from a set of ready-to-run templates, and builds them. It creates the project folder, aligns the `@axisparkjs/*` dependencies with the CLI version, and optionally installs the dependencies for you.
+The AxiSpark CLI scaffolds new AxiSpark.js projects from a set of ready-to-run templates, builds them, and runs their database migrations. It creates the project folder, aligns the `@axisparkjs/*` dependencies with the CLI version, and optionally installs the dependencies for you.
 
 ## Installation
 
@@ -105,6 +105,41 @@ npx axispark openapi --entry src/app.ts --output openapi.json
 | `--format <format>` | `json` or `yaml`, instead of the format of the extension. |
 
 See [Generate the document](../openapi-plugin/generate-the-document.mdx) for more details.
+
+## Migrations
+
+The `migration:*` commands manage the [migrations](../data-plugin/migrations.mdx) of the Data plugin. Except `migration:create`, they load the module that creates the application, initialize it with the `onStart` migrations policy forced to `none` (through the `AXISPARK_DATA_MIGRATIONS_ON_START` environment variable), run the command and stop the application. The project needs `@axisparkjs/data`, and `ts-node` for a `.ts` entry.
+
+### migration:create
+
+Writes a new migration decorated with `@Migration`, named `<timestamp>-<name>.migration.ts`. The name is converted to kebab case.
+
+```bash
+npx axispark migration:create create-customers
+```
+
+| Argument / Option | Description |
+| --- | --- |
+| `<name>` | Name of the migration, such as `create-customers`. |
+| `--dir <folder>` | Folder of the migration. Defaults to `src/migrations`. |
+| `-d, --data-source <name>` | Data source of the migration, needed when the application has more than one. |
+
+### migration:run, migration:revert and migration:status
+
+```bash
+npx axispark migration:run [--data-source PRIMARY] [--entry src/app.ts]
+npx axispark migration:revert [--steps 1]
+npx axispark migration:status
+```
+
+`migration:run` runs the pending migrations, `migration:revert` reverts the last executed ones, the newest first, and `migration:status` lists the migrations, with `[X]` for the executed ones and `[ ]` for the pending ones. The three accept these options:
+
+| Option | Description |
+| --- | --- |
+| `-e, --entry <file>` | Module that creates the application. A `.ts` module is compiled with the `ts-node` of the project. Defaults to `src/app.ts`. |
+| `--export <name>` | Name of the export of the module with the application, or the default export. Defaults to `app`. |
+| `-d, --data-source <name>` | Name of the data source. Without it, `run` and `status` use every data source that has migrations; `revert` needs it when more than one data source is configured. |
+| `-s, --steps <number>` | `migration:revert` only: number of migrations to revert. Defaults to `1`. |
 
 ## Templates
 
